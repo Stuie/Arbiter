@@ -1,0 +1,13 @@
+chapter: ch-musykuvn-8x5a
+must_establish:
+  - "Renick's name"
+  - trait: "stubborn but fair"
+must_occur:
+  - "Renick finds the forged letter"
+  - "Mara refuses to help: she owes the guild money; she says so out loud"
+must_not:
+  - "Exposition dump about the war"
+state_after:
+  - Renick: "in the tavern; knows the letter is forged"
+outline:
+  - "Renick leaves town before dawn"

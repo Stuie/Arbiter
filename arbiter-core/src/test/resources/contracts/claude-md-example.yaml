@@ -1,0 +1,31 @@
+# The contracts.yaml example from CLAUDE.md, verbatim.
+must_establish:
+  # Things that must be introduced or made clear to the reader
+  protagonist:
+    - name: "Character's name introduced"
+    - trait: "Description of trait to establish"
+  world:
+    - detail: "Specific worldbuilding element"
+
+must_occur:
+  # Events or beats that must happen in the chapter
+  - "Description of event or plot beat"
+  - "Another required occurrence"
+
+must_achieve:
+  # Craft-level goals
+  - hook: "First line earns the second"
+  - pov_grounding: "World filtered through character perspective"
+
+must_not:
+  # Constraints and anti-patterns to avoid
+  - exposition_dump: "No unfiltered blocks of world history"
+  - "Other constraint description"
+
+state_after:
+  # Expected state at chapter end (for continuity tracking)
+  character_name:
+    location: "Where they are"
+    knowledge:
+      - "What they know"
+    emotional_state: "How they feel"

@@ -6,7 +6,9 @@ import com.charleskorn.kaml.YamlException
 import com.charleskorn.kaml.YamlList
 import com.charleskorn.kaml.YamlMap
 import com.charleskorn.kaml.YamlNode
+import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
+import com.charleskorn.kaml.YamlTaggedNode
 import ie.stu.arbiter.ContractParseException
 import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
@@ -15,105 +17,186 @@ import ie.stu.arbiter.model.ContractOrigin
 import ie.stu.arbiter.model.ContractPath
 
 /**
- * Parses YAML contract files into a list of [Contract]s.
+ * Parses YAML contract files (the `contracts.yaml` format from CLAUDE.md).
  *
- * The parser recursively traverses the YAML tree and extracts all leaf strings as individual contracts,
- * preserving their hierarchical paths. Each contract's [ContractOrigin] records the file and line.
+ * Every non-empty leaf string under a category key is one contract. Paths (decision 0300):
+ * - the category's canonical key, then one segment per map key (normalized by [ContractKeys.segment]) and
+ *   `[index]` per list item, so `must_occur[1]`, `must_occur[1].beat`, `must_establish.protagonist[0].name`;
+ * - every list item carries its index, so items of a list of maps can never share a path (finding F06).
  *
- * Phase 1: moved from `parser/ContractParser.kt` with v1 behaviour unchanged, including two known bugs the
- * CON workstream fixes: list-of-maps items can produce duplicate paths (F06), and unknown top-level keys
- * silently become MUST_ACHIEVE (F11).
+ * Top-level keys (decision 0301):
+ * - category keys match case- and punctuation-insensitively (`must_not`, `Must Not`, `must-not`);
+ * - `chapter` is the file's [ChapterDeclaration]; `title`, `meta` and `notes` are ignored;
+ * - any other key is skipped with a [Severity.WARNING] and a did-you-mean suggestion (finding F11; there is no
+ *   fallback category).
+ *
+ * Empty leaves (null or blank) are skipped with a WARNING; a category with no contracts at all gets an INFO.
+ * Each contract's [ContractOrigin] records the file and the 1-based line of its value.
  */
 object YamlContractParser {
 
     private val yaml = Yaml.default
 
     /**
-     * Parse YAML content into a list of contracts.
+     * Parses [yamlContent] and returns just the contracts, dropping warnings. Prefer [read], which never throws and
+     * keeps the warnings.
      *
-     * @param yamlContent the raw YAML content to parse
-     * @param file display path of the file, recorded in each contract's origin and in errors
-     * @return the contracts extracted from the YAML, in document order (empty for a blank document)
-     * @throws ContractParseException if the YAML is malformed
+     * @param yamlContent the raw YAML.
+     * @param file display path of the file, recorded in each contract's origin and in errors.
+     * @return the contracts in document order (empty for a blank document).
+     * @throws ContractParseException if the YAML is malformed or is not a map of categories.
      */
     fun parse(yamlContent: String, file: String? = null): List<Contract> {
-        if (yamlContent.isBlank()) {
-            return emptyList()
-        }
         val where = if (file != null) " in $file" else ""
-
-        return try {
-            val root = yaml.parseToYamlNode(yamlContent)
-            val contracts = mutableListOf<Contract>()
-
-            if (root is YamlMap) {
-                for ((key, value) in root.entries) {
-                    val keyName = key.content
-                    // v1 behaviour (F11, fixed by CON): unknown keys fall back to MUST_ACHIEVE.
-                    val category = ContractCategory.fromKey(keyName) ?: ContractCategory.MUST_ACHIEVE
-                    extractContracts(value, keyName, category, file, contracts)
-                }
-            }
-
-            contracts
-        } catch (e: EmptyYamlDocumentException) {
-            emptyList()
+        val root = try {
+            parseRoot(yamlContent)
         } catch (e: YamlException) {
             throw ContractParseException(
-                "Failed to parse contracts YAML$where, line ${e.line}: ${e.message}",
-                e,
-                file,
-                e.line,
+                "Failed to parse contracts YAML$where, line ${e.line}: ${e.message}", e, file, e.line,
             )
         } catch (e: Exception) {
             throw ContractParseException("Failed to parse contracts YAML$where: ${e.message}", e, file)
         }
+        val content = interpret(root, file)
+        if (!content.usable) {
+            val error = content.errors.first()
+            throw ContractParseException("${error.message}$where", null, file, error.line)
+        }
+        return content.contracts
     }
 
-    private fun extractContracts(
-        node: YamlNode,
-        currentPath: String,
-        category: ContractCategory,
-        file: String?,
-        contracts: MutableList<Contract>,
-    ) {
-        when (node) {
-            is YamlScalar -> contracts.add(contract(currentPath, node, category, file))
+    /**
+     * Reads a YAML contract file without throwing: malformed YAML becomes an unusable [ContractFileContent] with a
+     * [Severity.ERROR] warning (and a best-effort [ContractFileContent.chapter] from a `chapter:` line).
+     *
+     * @param text the raw YAML.
+     * @param file display path of the file, recorded in origins and warnings.
+     */
+    fun read(text: String, file: String? = null): ContractFileContent {
+        val root = try {
+            parseRoot(text)
+        } catch (e: YamlException) {
+            val warning = ContractWarning("Malformed YAML: ${e.message}", Severity.ERROR, file, e.line)
+            return ContractFileContent.failure(warning, ContractFiles.sniffChapter(text, markdown = false))
+        } catch (e: Exception) {
+            val warning = ContractWarning("Malformed YAML: ${e.message ?: e::class.simpleName}", Severity.ERROR, file)
+            return ContractFileContent.failure(warning, ContractFiles.sniffChapter(text, markdown = false))
+        }
+        return interpret(root, file)
+    }
 
-            is YamlMap -> {
-                for ((key, value) in node.entries) {
-                    extractContracts(value, "$currentPath.${key.content}", category, file, contracts)
-                }
-            }
-
-            is YamlList -> {
-                node.items.forEachIndexed { index, item ->
-                    when (item) {
-                        // List of strings (e.g. a must_occur list)
-                        is YamlScalar -> contracts.add(contract("$currentPath[$index]", item, category, file))
-
-                        // List of maps (e.g. [{name: "..."}, {trait: "..."}]); v1 paths omit the index (F06).
-                        is YamlMap -> {
-                            for ((key, value) in item.entries) {
-                                extractContracts(value, "$currentPath.${key.content}", category, file, contracts)
-                            }
-                        }
-
-                        else -> extractContracts(item, "$currentPath[$index]", category, file, contracts)
-                    }
-                }
-            }
-
-            else -> {
-                // Ignore other node types (null, tagged, etc.)
-            }
+    /** The document's root node, or null for an empty document. */
+    internal fun parseRoot(text: String): YamlNode? {
+        if (text.isBlank()) return null
+        return try {
+            unwrap(yaml.parseToYamlNode(text.removePrefix("﻿")))
+        } catch (e: EmptyYamlDocumentException) {
+            null
         }
     }
 
-    private fun contract(path: String, node: YamlScalar, category: ContractCategory, file: String?) = Contract(
-        path = ContractPath(path),
-        description = node.content,
-        category = category,
-        origin = ContractOrigin(ContractFormat.YAML, file, node.location.line),
-    )
+    private fun interpret(root: YamlNode?, file: String?): ContractFileContent {
+        if (root == null || root is YamlNull) return ContractFileContent.EMPTY
+        if (root !is YamlMap) {
+            val warning = ContractWarning(
+                "A contracts file must be a map of categories (must_establish:, must_occur:, ...) but this one is " +
+                    "${describe(root)}",
+                Severity.ERROR,
+                file,
+                root.location.line,
+            )
+            return ContractFileContent.failure(warning)
+        }
+        val builder = Builder(file)
+        var chapter: ChapterDeclaration? = null
+        for ((keyNode, value) in root.entries) {
+            val key = keyNode.content
+            val category = ContractKeys.category(key)
+            when {
+                category != null -> builder.category(category, key, keyNode.location.line, unwrap(value))
+                ContractKeys.isChapterKey(key) -> chapter = builder.declaration(unwrap(value), keyNode.location.line)
+                ContractKeys.isReserved(key) -> Unit
+                else -> builder.warn(
+                    ContractKeys.unknownNameMessage("top-level key", key), Severity.WARNING, keyNode.location.line,
+                )
+            }
+        }
+        val (contracts, duplicates) = ContractMerger.dedupe(builder.contracts)
+        return ContractFileContent(chapter, contracts, builder.warnings + duplicates)
+    }
+
+    /** Collects contracts and warnings while walking one document. */
+    private class Builder(private val file: String?) {
+        val contracts = ArrayList<Contract>()
+        val warnings = ArrayList<ContractWarning>()
+
+        fun warn(message: String, severity: Severity, line: Int?) {
+            warnings += ContractWarning(message, severity, file, line)
+        }
+
+        fun category(category: ContractCategory, key: String, line: Int, value: YamlNode) {
+            if (isEmpty(value)) {
+                warn("'$key' has no contracts", Severity.INFO, line)
+                return
+            }
+            extract(value, category.key, category)
+        }
+
+        fun declaration(value: YamlNode, line: Int): ChapterDeclaration? {
+            if (value is YamlScalar && value.content.isNotBlank()) {
+                return ChapterDeclaration(value.content.trim(), value.location.line)
+            }
+            val problem = if (isEmpty(value)) "is empty" else "must be a single chapter id, order number or title"
+            warn("'chapter:' $problem; the file declares no chapter", Severity.WARNING, line)
+            return null
+        }
+
+        private fun extract(node: YamlNode, path: String, category: ContractCategory) {
+            when (node) {
+                is YamlScalar -> leaf(node, path, category)
+                is YamlNull -> warn("Empty contract '$path' ignored", Severity.WARNING, node.location.line)
+                is YamlTaggedNode -> extract(unwrap(node), path, category)
+                is YamlMap -> {
+                    if (node.entries.isEmpty()) warn("Empty map '$path' ignored", Severity.WARNING, node.location.line)
+                    for ((key, value) in node.entries) {
+                        extract(value, "$path.${ContractKeys.segment(key.content)}", category)
+                    }
+                }
+                is YamlList -> {
+                    if (node.items.isEmpty()) warn("Empty list '$path' ignored", Severity.WARNING, node.location.line)
+                    node.items.forEachIndexed { index, item -> extract(item, "$path[$index]", category) }
+                }
+            }
+        }
+
+        private fun leaf(node: YamlScalar, path: String, category: ContractCategory) {
+            val description = node.content.trim()
+            if (description.isEmpty()) {
+                warn("Empty contract '$path' ignored", Severity.WARNING, node.location.line)
+                return
+            }
+            contracts += Contract(
+                path = ContractPath(path),
+                description = description,
+                category = category,
+                origin = ContractOrigin(ContractFormat.YAML, file, node.location.line),
+            )
+        }
+    }
+
+    private fun unwrap(node: YamlNode): YamlNode = if (node is YamlTaggedNode) unwrap(node.innerNode) else node
+
+    private fun isEmpty(node: YamlNode): Boolean = when (val n = unwrap(node)) {
+        is YamlNull -> true
+        is YamlScalar -> n.content.isBlank()
+        is YamlList -> n.items.isEmpty()
+        is YamlMap -> n.entries.isEmpty()
+        else -> false
+    }
+
+    private fun describe(node: YamlNode): String = when (node) {
+        is YamlList -> "a list"
+        is YamlScalar -> "a single value"
+        else -> "not a map"
+    }
 }
