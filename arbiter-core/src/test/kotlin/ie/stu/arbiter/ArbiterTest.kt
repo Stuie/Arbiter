@@ -35,9 +35,12 @@ class ArbiterTest {
     @Test
     fun `verifies the legacy draft and contracts pair through the new interfaces`() = runTest {
         val (draft, contractsFile) = files()
+        // Both contracts are in the LOW reasoning tier, so the default verifier asks about them in one batch.
         val llm = FakeLlmClient().enqueueText(
-            """{"status":"satisfied","confidence":"high","evidence":"Renick Val wiped the sweat","note":null}""",
-            """{"status":"partial","confidence":"medium","evidence":"The caravan had already gone","note":"implied"}""",
+            """{"results":[""" +
+                """{"id":"c1","quotes":["Renick Val wiped the sweat"],"verdict":"fully_met","confidence":"high","note":""},""" +
+                """{"id":"c2","quotes":["The caravan had already gone"],"verdict":"partially_met","confidence":"medium","note":"implied"}""" +
+                """]}""",
         )
         val arbiter = Arbiter(SingleFileSource(draft), YamlFileContractSource(contractsFile), llm)
 
@@ -50,6 +53,7 @@ class ArbiterTest {
         assertTrue(report.results.all { it.evidence.single().verified })
         assertEquals(listOf(contractsFile.toString()), report.contractSources)
         assertTrue(report.source.contains("draft.md"))
+        assertEquals(1, llm.requestCount)
 
         arbiter.close()
         assertTrue(llm.closed)

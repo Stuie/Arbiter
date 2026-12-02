@@ -1,5 +1,6 @@
 package ie.stu.arbiter
 
+import ie.stu.arbiter.cache.JsonDirectoryCacheStore
 import ie.stu.arbiter.contracts.ContractSet
 import ie.stu.arbiter.contracts.ContractSource
 import ie.stu.arbiter.contracts.ContractSources
@@ -17,7 +18,7 @@ import ie.stu.arbiter.project.LlmConfig
 import ie.stu.arbiter.project.SourceConfig
 import ie.stu.arbiter.project.SourceType
 import ie.stu.arbiter.verifier.ChapterVerifier
-import ie.stu.arbiter.verifier.SimpleChapterVerifier
+import ie.stu.arbiter.verifier.DefaultChapterVerifier
 import ie.stu.arbiter.verifier.VerificationEvent
 import ie.stu.arbiter.verifier.VerifyOptions
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +42,7 @@ class Arbiter(
     val manuscript: ManuscriptSource,
     val contractSource: ContractSource,
     private val llm: LlmClient,
-    private val verifier: ChapterVerifier = SimpleChapterVerifier(llm),
+    private val verifier: ChapterVerifier = DefaultChapterVerifier(llm),
     val defaultOptions: VerifyOptions = VerifyOptions(),
 ) {
     /** The backend and model in use. */
@@ -92,7 +93,8 @@ class Arbiter(
 
     companion object {
         /**
-         * Legacy mode (no `arbiter.yaml`): one draft file verified against one YAML contracts file.
+         * Legacy mode (no `arbiter.yaml`): one draft file verified against one YAML contracts file. Results are
+         * cached in `.arbiter/cache/` beside the contracts file (plan §3).
          *
          * @param draft the chapter file (`draft.md`).
          * @param contracts the contracts file (`contracts.yaml`).
@@ -116,7 +118,8 @@ class Arbiter(
             )
             val contractSource = ContractSources.create(ContractsConfig(), projectDir, legacyFile = contractsPath)
             val llm = LlmClients.create(llmConfig)
-            return Arbiter(manuscript, contractSource, llm, SimpleChapterVerifier(llm), options)
+            val cache = JsonDirectoryCacheStore(projectDir.resolve(".arbiter").resolve("cache"))
+            return Arbiter(manuscript, contractSource, llm, DefaultChapterVerifier(llm, cache), options)
         }
     }
 }
