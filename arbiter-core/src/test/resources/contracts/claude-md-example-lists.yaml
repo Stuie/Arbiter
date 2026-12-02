@@ -1,0 +1,21 @@
+# claude-md-example.md written as YAML: the same content, item for item.
+must_establish:
+  protagonist:
+    - name: "Character's name introduced"
+    - trait: "Description of trait to establish"
+  world:
+    - detail: "Specific worldbuilding element"
+must_occur:
+  - "Description of event or plot beat"
+  - "Another required occurrence"
+must_achieve:
+  - hook: "First line earns the second"
+  - pov_grounding: "World filtered through character perspective"
+must_not:
+  - exposition_dump: "No unfiltered blocks of world history"
+  - "Other constraint description"
+state_after:
+  character_name:
+    - location: "Where they are"
+    - knowledge: "What they know"
+    - emotional_state: "How they feel"
