@@ -1,0 +1,9 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: alice-ch01
+title: "Alice’s Adventures in Wonderland, Chapter I: Down the Rabbit-Hole"
+description: >-
+  Short prose chapter (about 2,100 words, curly quotes, one scene break) checked against a Markdown
+  checklist contract file. Includes memorization traps from Chapters II and VII and an ending trap
+  from the opening of Chapter II.
+tags: [prose, short, markdown-contracts, curly-quotes]
+chapter: "1"

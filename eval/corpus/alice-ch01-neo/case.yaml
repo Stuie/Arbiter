@@ -1,0 +1,10 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: alice-ch01-neo
+title: "Alice’s Adventures in Wonderland, Chapter I, as a synthetic Neo library"
+description: >-
+  The alice-ch01 prose stored the way Neo stores a chapter: bare <p> elements with data-sec-id sections,
+  scene breaks, two placeholder marks, and two ghost paragraphs (outline cards for sections not written yet)
+  that describe events which do NOT happen in the chapter. If ghost text leaks into the prose sent to the
+  model, the ghost-tagged contracts flip. Outline cards (chapterNotes, sectionNotes) are contracts too.
+tags: [prose, short, neo, outline-cards, yaml-contracts, ghost-trap, placeholders]
+chapter: ch-mi3k9w1b-q4zt

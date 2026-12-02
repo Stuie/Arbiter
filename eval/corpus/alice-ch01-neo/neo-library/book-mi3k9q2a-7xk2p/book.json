@@ -1,0 +1,52 @@
+{
+  "id": "book-mi3k9q2a-7xk2p",
+  "title": "Alice’s Adventures in Wonderland",
+  "subtitle": "",
+  "series": "",
+  "author": "Lewis Carroll",
+  "wordGoal": 27000,
+  "created": "2026-11-20T10:15:03.412Z",
+  "modified": "2026-11-28T16:42:10.087Z",
+  "chapterOrder": [
+    "ch-mi3k9w1b-q4zt"
+  ],
+  "chapterTitles": {
+    "ch-mi3k9w1b-q4zt": "Down the Rabbit-Hole"
+  },
+  "chapterNotes": {
+    "ch-mi3k9w1b-q4zt": "Alice’s fall into Wonderland: she chases the White Rabbit underground, finds the little door to the garden, and is shut out of it — first by her size, then by the key she left on the table."
+  },
+  "sectionNotes": {
+    "ch-mi3k9w1b-q4zt": [
+      {
+        "id": "sec-mi3kb0d2r8w",
+        "text": "Bored on the bank, Alice follows a White Rabbit with a pocket watch down the rabbit-hole, falls past cupboards and shelves, and finds the golden key, the tiny door and the DRINK ME bottle."
+      },
+      {
+        "id": "sec-mi3kc7f1m2a",
+        "text": "Alice forgets her own name and has to read it off the label sewn into her pinafore."
+      },
+      {
+        "id": "sec-mi3kd2h9x5e",
+        "text": "Shrunk to ten inches, Alice finds she has left the key on the table; she cries, scolds herself, and eats the EAT ME cake."
+      },
+      {
+        "id": "sec-mi3kf4j3t0n",
+        "text": "Alice shoots up until her head strikes the ceiling, then weeps a pool of tears and swims in it with a Mouse."
+      }
+    ]
+  },
+  "wordCount": 2143,
+  "dailyCounts": {
+    "2026-11-27": 1630,
+    "2026-11-28": 514
+  },
+  "lastPosition": {
+    "chapterId": "ch-mi3k9w1b-q4zt",
+    "scroll": 0
+  },
+  "tabNames": {
+    "notes": "Notes",
+    "outline": "Outline"
+  }
+}

@@ -1,0 +1,8 @@
+# Arbiter project for the eval case macbeth-1-3 (metadata in case.yaml, verdicts in expected.yaml).
+# A .txt file uses the plain ingest preset, which keeps the verse line breaks inside each speech.
+source:
+  type: file
+  path: chapter.txt
+
+contracts:
+  dir: contracts

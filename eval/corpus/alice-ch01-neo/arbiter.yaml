@@ -1,0 +1,11 @@
+# Arbiter project for the eval case alice-ch01-neo (metadata in case.yaml, verdicts in expected.yaml).
+# The manuscript is the synthetic Neo library in neo-library/ (read-only). Contracts come from the outline
+# cards in its book.json and from contracts/down-the-rabbit-hole.yaml.
+source:
+  type: neo
+  path: neo-library
+  book: book-mi3k9q2a-7xk2p
+
+contracts:
+  dir: contracts
+  outline_cards: true

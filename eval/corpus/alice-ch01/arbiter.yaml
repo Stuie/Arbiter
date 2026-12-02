@@ -1,0 +1,8 @@
+# Arbiter project for the eval case alice-ch01 (metadata in case.yaml, verdicts in expected.yaml).
+# `arbiter verify` run inside this folder checks the chapter against contracts/chapter-01.md.
+source:
+  type: file
+  path: chapter.md
+
+contracts:
+  dir: contracts

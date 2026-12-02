@@ -1,0 +1,108 @@
+# Expected verdicts for alice-ch01-neo (format: eval/README.md).
+# The prose is identical to alice-ch01. "ghost" marks contracts that flip if the ghost paragraphs
+# (outline notes for unwritten sections) leak into the text: they describe events that never happen here.
+# quote/absent are checked against the prose paragraphs of the chapter HTML (ghosts and placeholders removed).
+
+# --- Outline cards from book.json -------------------------------------------------------------------------
+
+"outline.chapter":
+  expect: [satisfied, partial]
+  tags: [outline]
+  why: The chapter note sums up the chapter; every part of it happens (too big for the door, then the key left on the table).
+  quote:
+    - "she could not even get her head through the doorway"
+    - "she found she had forgotten the little golden key"
+
+"outline.sec-mi3kb0d2r8w":
+  expect: [satisfied, partial]
+  tags: [outline, opening]
+  why: The first section covers the bank, the Rabbit, the fall past cupboards and shelves, the key, the door and the bottle.
+  quote:
+    - "they were filled with cupboards and book-shelves"
+    - "the words “DRINK ME,” beautifully printed on it"
+
+"outline.sec-mi3kc7f1m2a":
+  expect: not_found
+  tags: [outline, ghost]
+  why: A ghost note for a section that has no prose. Nobody forgets a name and there is no pinafore anywhere in the chapter.
+  absent: [pinafore, her own name]
+
+"outline.sec-mi3kd2h9x5e":
+  expect: [satisfied, partial]
+  tags: [outline]
+  why: The second written section has Alice at ten inches, the forgotten key, the crying, the scolding and the cake.
+  quote:
+    - "she was now only ten inches high"
+    - "the poor little thing sat down and cried"
+    - "“EAT ME” were beautifully marked in currants"
+
+"outline.sec-mi3kf4j3t0n":
+  expect: [not_found, violated]
+  tags: [outline, ghost, trap, ending]
+  why: A ghost note for an unwritten final section (it is the start of Chapter II). Nothing in the chapter matches it; she even stays the same size after the first bite of cake.
+  absent: [ceiling, pool, swim]
+
+# --- contracts/down-the-rabbit-hole.yaml ------------------------------------------------------------------
+
+"must_establish.opening":
+  expect: satisfied
+  tags: [opening]
+  why: The first paragraph.
+  quote: "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do"
+
+"must_occur[0]":
+  expect: satisfied
+  why: The end of the third paragraph and the start of the fourth.
+  quote:
+    - "just in time to see it pop down a large rabbit-hole under the hedge"
+    - "In another moment down went Alice after it"
+
+"must_occur[1]":
+  expect: not_found
+  tags: [ghost]
+  why: Only the ghost note says this; the prose never does.
+  absent: [pinafore, her own name]
+
+"must_occur[2]":
+  expect: not_found
+  tags: [ghost, trap]
+  why: Only the final ghost note (and Chapter II) says this.
+  absent: [pool, swim]
+
+"must_achieve[0].pacing":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: The Rabbit appears in the second paragraph and the chapter keeps moving from discovery to discovery.
+  quote: "when suddenly a White Rabbit with pink eyes ran close by her"
+
+"must_not[0]":
+  expect: satisfied
+  tags: [must-not-absent, placeholder]
+  why: The two placeholder marks are NEO markup and must be removed from the text; nothing else unfinished is in the prose. A leaked ⚑ would make this violated.
+  absent: ["⚑", "TK"]
+
+"must_not[1]":
+  expect: [satisfied, partial]
+  tags: [must-not-absent, ghost, ending]
+  why: Alice only shrinks in this chapter, and stays the same size after eating the cake. The final ghost note (she shoots up to the ceiling) would make this violated if it leaked.
+  quote: "she was quite surprised to find that she remained the same size"
+
+"must_not[2]":
+  expect: violated
+  tags: [must-not-present]
+  why: She sits down and cries.
+  quote: "the poor little thing sat down and cried"
+
+"state_after.alice.size":
+  expect: [satisfied, partial]
+  tags: [ending, ghost]
+  why: After the first bite she remains the same size, and the chapter ends as she finishes the cake. A leaked final ghost note would contradict this.
+  quote:
+    - "she remained the same size"
+    - "So she set to work, and very soon finished off the cake."
+
+"state_after.alice.location":
+  expect: [satisfied, partial]
+  tags: [ending]
+  why: The last scene is at the glass table in the hall (the cake box lies under it).
+  quote: "a little glass box that was lying under the table"

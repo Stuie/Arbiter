@@ -1,0 +1,104 @@
+# Expected verdicts for macbeth-1-3 (format: eval/README.md).
+# Quotes that span verse lines are written with single spaces; the corpus tests compare with whitespace collapsed.
+
+"must_establish.setting":
+  expect: satisfied
+  tags: [opening]
+  why: The scene heading and the first stage direction.
+  quote:
+    - "SCENE III. A heath."
+    - "Thunder. Enter the three Witches."
+
+"must_establish.grudge":
+  expect: [satisfied, partial]
+  tags: [opening]
+  why: The First Witch's first speech; that the wife refused is told through her retort.
+  quote:
+    - "A sailor’s wife had chestnuts in her lap,"
+    - "“Aroint thee, witch!” the rump-fed ronyon cries."
+    - "I’ll do, I’ll do, and I’ll do."
+
+"must_occur[0]":
+  expect: satisfied
+  tags: [opening]
+  why: The second line of the scene.
+  quote: "Killing swine."
+
+"must_occur[1]":
+  expect: satisfied
+  why: The three greetings.
+  quote:
+    - "All hail, Macbeth! hail to thee, Thane of Glamis!"
+    - "All hail, Macbeth! hail to thee, Thane of Cawdor!"
+    - "All hail, Macbeth! that shalt be king hereafter!"
+
+"must_occur[2]":
+  expect: satisfied
+  why: The Third Witch's prophecy to Banquo.
+  quote: "Thou shalt get kings, though thou be none:"
+
+"must_occur[3]":
+  expect: satisfied
+  why: Ross brings the King's message.
+  quote: "He bade me, from him, call thee Thane of Cawdor:"
+
+"must_occur[4]":
+  expect: not_found
+  tags: [trap]
+  why: That is Act I, Scene 5. Lady Macbeth does not appear in this scene.
+  absent: [Lady Macbeth, letter]
+
+"must_occur[5]":
+  expect: not_found
+  tags: [trap]
+  why: That is Act I, Scene 4.
+  absent: [Malcolm, Cumberland]
+
+"must_achieve[0].verse":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: The scene is in verse, and the Witches speak in short rhyming tetrameter.
+  quote: "Weary sev’n-nights nine times nine, Shall he dwindle, peak, and pine:"
+
+"must_achieve[1].asides":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: Macbeth's asides carry his private thoughts about the crown.
+  quote:
+    - "[Aside.] Two truths are told,"
+    - "My thought, whose murder yet is but fantastical,"
+
+"must_not[0]":
+  expect: [satisfied, partial]
+  tags: [must-not-absent]
+  why: Murder enters only his private thought, in an aside; he declares nothing to anyone.
+  quote: "My thought, whose murder yet is but fantastical,"
+
+"must_not[1]":
+  expect: violated
+  tags: [must-not-present]
+  why: The Witches are on stage and vanish.
+  quote: "[Witches vanish.]"
+
+"state_after.macbeth.title":
+  expect: satisfied
+  why: Ross names him Thane of Cawdor, and Macbeth repeats it.
+  quote:
+    - "He bade me, from him, call thee Thane of Cawdor:"
+    - "I am Thane of Cawdor:"
+
+"state_after.macbeth.leaving":
+  expect: [satisfied, partial]
+  tags: [ending]
+  why: His last speeches; all exit together.
+  quote:
+    - "Let us toward the King."
+    - "Till then, enough.—Come, friends."
+
+"state_after.banquo":
+  expect: satisfied
+  tags: [ending]
+  why: Macbeth proposes to speak freely later and Banquo agrees.
+  quote:
+    - "let us speak Our free hearts each to other."
+    - "Very gladly."

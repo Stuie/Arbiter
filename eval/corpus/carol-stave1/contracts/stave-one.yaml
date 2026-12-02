@@ -1,0 +1,28 @@
+# Contracts for A Christmas Carol, Stave One.
+chapter: 1
+
+must_establish:
+  burial_register: "The register of Marley's burial was signed by the clergyman, the clerk, the undertaker and the chief mourner, and Scrooge signed it too"
+  sole_mourner: "Scrooge was Marley's sole executor, sole friend and sole mourner"
+
+must_occur:
+  - "Scrooge's nephew calls at the counting-house to wish him a merry Christmas and invite him to dinner, and Scrooge refuses"
+  - "Two portly gentlemen ask Scrooge to give something for the poor, and he asks whether there are no prisons or workhouses"
+  - "Scrooge sees Marley's face in the knocker of his door"
+  - "Marley's Ghost tells Scrooge he will be haunted by three Spirits"
+  - "The Ghost of Christmas Past takes Scrooge back to the school where he spent Christmas alone as a boy"
+  - "Scrooge watches the Cratchit family's Christmas dinner and asks whether Tiny Tim will live"
+
+must_achieve:
+  - atmosphere: "The cold and fog of the city are rendered vividly enough to feel"
+  - humour: "The narrator mixes comedy with the ghostly"
+
+must_not:
+  - "No acceptance of the nephew's dinner invitation"
+  - "No direct addresses from the narrator to the reader"
+
+state_after:
+  scrooge:
+    location: "Scrooge is in bed and asleep, still in his clothes"
+    expects: "Scrooge has been told to expect the first Spirit when the bell tolls One"
+    humbug: "Scrooge tries to say 'Humbug!' but cannot get past the first syllable"
