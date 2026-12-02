@@ -1,7 +1,8 @@
 package ie.stu.arbiter.text
 
 /**
- * Phase 1 stand-in normalizer (replaced by ING's `TypographicNormalizer`).
+ * Phase 1 stand-in normalizer, superseded by [TypographicNormalizer] (decision 0207). Kept unchanged so that
+ * existing callers and tests compile; new code should use [TypographicNormalizer].
  *
  * Lower-cases every char (1:1 only), maps curly single/double quotes to ASCII, collapses every whitespace run
  * to one space, and drops leading and trailing whitespace. Offset-preserving.
