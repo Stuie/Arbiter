@@ -115,6 +115,26 @@ class EvidenceVerifierTest {
     }
 
     @Test
+    fun `several quotes joined into one string the way JSON joins them are split and located one by one`() {
+        val joined = "\"He sat down heavily.\",\"the forged letter folded inside his coat\""
+        val checked = verifier.verify(result(VerificationStatus.SATISFIED, joined), whole)
+
+        assertEquals(listOf("He sat down heavily.", "the forged letter folded inside his coat"), checked.evidence.map { it.quote })
+        assertTrue(checked.evidence.all { it.verified })
+        assertEquals(Confidence.HIGH, checked.confidence)
+        assertNull(checked.note)
+    }
+
+    @Test
+    fun `a quote holding reply fields is left out, not split`() {
+        val leaked = "verdict\":\"fully_met\",\"confidence\":\"high\",\"note\":\"Renick is late"
+        val checked = verifier.verify(result(VerificationStatus.SATISFIED, leaked, "He sat down heavily."), whole)
+
+        assertEquals(listOf("He sat down heavily."), checked.evidence.map { it.quote })
+        assertTrue(checked.note!!.contains("left out 1 quote"), checked.note)
+    }
+
+    @Test
     fun `a quote with a reply-format tail is still found`() {
         val span = TestChapters.spanOf(chapter, "He sat down heavily.")
         assertEquals(span, verifier.locate("\"He sat down heavily.\"],", whole))

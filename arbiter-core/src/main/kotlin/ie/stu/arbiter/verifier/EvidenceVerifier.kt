@@ -30,11 +30,13 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
 
     /**
      * Locates [result]'s evidence quotes in [scope] and applies the downgrade rule. Quotes are kept as the model
-     * wrote them; only `verified` and `span` are (re)computed.
+     * wrote them, except that one string holding several quotes joined the way JSON joins strings (`a.","b.`) is
+     * split into those quotes; only `verified` and `span` are (re)computed.
      */
     fun verify(result: VerificationResult, scope: ScopedText): VerificationResult {
         if (result.status == VerificationStatus.ERROR) return result
-        val located = result.evidence.map { e -> locate(e.quote, scope)?.let { Evidence.located(e.quote, it) } ?: Evidence.unverified(e.quote) }
+        val quotes = result.evidence.flatMap { splitJoined(it.quote) }
+        val located = quotes.map { q -> locate(q, scope)?.let { Evidence.located(q, it) } ?: Evidence.unverified(q) }
         val evidence = located.filter { it.verified || !isNotEvidence(it.quote, result.contract.description) }
         val dropped = located.size - evidence.size
         val notes = ArrayList<String>()
@@ -66,9 +68,19 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
     private fun isNotEvidence(quote: String, requirement: String): Boolean {
         val core = squash(quote)
         if (core.isEmpty() || core in REPLY_WORDS) return true
-        if (JSON_TAIL.containsMatchIn(quote.trim())) return true
+        if (JSON_TAIL.containsMatchIn(quote.trim()) || JSON_KEY.containsMatchIn(quote)) return true
         val req = squash(requirement)
         return core.length >= MIN_TRIMMED_LENGTH && req.contains(core)
+    }
+
+    /**
+     * [quote] split where the reply's JSON leaked into it as a string separator (`","`), with the stray quotation
+     * marks at each part's ends removed; [quote] itself when there is no such separator or it holds reply fields.
+     */
+    private fun splitJoined(quote: String): List<String> {
+        if (JSON_KEY.containsMatchIn(quote)) return listOf(quote)
+        val parts = JSON_SEPARATOR.split(quote).map { it.trim().trim('"').trim() }.filter { it.isNotEmpty() }
+        return if (parts.size < 2) listOf(quote) else parts
     }
 
     /** Lower-cased letters and digits only, single-spaced. */
@@ -155,6 +167,12 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
 
         /** A quote ending like a JSON array or object closing (`"],`, `"}`), which the reply's format leaked into. */
         private val JSON_TAIL = Regex("\"\\s*[\\]}]\\s*,?\\s*$")
+
+        /** Straight quotation marks around a comma: how a JSON array separates its strings. */
+        private val JSON_SEPARATOR = Regex("\"\\s*,\\s*\"")
+
+        /** A field of the reply format followed by a colon (`verdict":`), which no chapter contains. */
+        private val JSON_KEY = Regex("\\b(id|quotes|verdict|confidence|note)\"\\s*:")
 
         /** Field names and answer words of the reply format; a "quote" that is only one of these is not evidence. */
         private val REPLY_WORDS: Set<String> =

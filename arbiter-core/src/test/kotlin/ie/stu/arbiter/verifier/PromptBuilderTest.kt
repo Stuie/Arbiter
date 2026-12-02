@@ -132,6 +132,20 @@ class PromptBuilderTest {
     }
 
     @Test
+    fun `v2_1 asks for chapter-only quotes and sharpens the positive answers`() {
+        val system = PromptBuilder.SYSTEM
+        assertTrue("Quote only text from inside <chapter>: never copy the requirement" in system)
+        assertTrue("give them as separate quotes" in system)
+        assertFalse("Check the specific details" in system, "the detail rule was tried and dropped (decision 0912)")
+
+        val user = PromptBuilder.userMessage(chapter, PromptItem.forBatch(listOf(TestContracts.contract("must_occur[0]", "Renick wipes his brow"))))
+        assertTrue("If something simply does not happen, answer not_addressed, not contradicted." in user)
+        assertTrue("answer partially_met rather than not_addressed" in user)
+        assertTrue("Quote the chapter, never the note." in PromptBuilder.question(ContractCategory.OUTLINE, section = false))
+        assertEquals("v2.1", PromptBuilder.PROMPT_VERSION, "decision 0912")
+    }
+
+    @Test
     fun `prompt version is a non-blank constant`() {
         assertTrue(PromptBuilder.PROMPT_VERSION.isNotBlank())
         assertEquals(PromptBuilder.PROMPT_VERSION, DefaultChapterVerifier.PROMPT_VERSION)
