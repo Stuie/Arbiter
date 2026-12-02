@@ -1,0 +1,13 @@
+{
+  "shelves": [
+    {
+      "id": "sh-1",
+      "name": "Drafts",
+      "bookIds": [
+        "book-the-salt-road-mf3k2a1-x9q2b",
+        "book-winter-ledger-mg7p1q2-k4m8n",
+        "book-harbour-lights-mh2s9t3-p0q1r"
+      ]
+    }
+  ]
+}

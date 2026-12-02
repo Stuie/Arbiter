@@ -1,0 +1,19 @@
+{
+  "id": "book-winter-ledger-mg7p1q2-k4m8n",
+  "title": "Winter Ledger",
+  "author": "B. Synthetic",
+  "created": "2026-09-01T09:00:00.000Z",
+  "modified": "2026-11-02T10:00:00.000Z",
+  "chapterOrder": ["ch-mg7p1r0-open", "ch-mg7p1r1-snow", "ch-mg7p1r2-prt2", "ch-mg7p1r3-thaw"],
+  "prologue": "ch-mg7p1r0-open",
+  "restartNumbering": true,
+  "chapterKinds": { "ch-mg7p1r2-prt2": "part" },
+  "chapterNotes": { "ch-mg7p1r1-snow": "The ledger is found." },
+  "sectionNotes": {
+    "ch-mg7p1r1-snow": [
+      { "id": "sec-mg7p1s1aaa", "text": "Tomas opens the ledger." },
+      { "id": "sec-mg7p1s2bbb", "text": "Tomas burns the ledger." }
+    ]
+  },
+  "tabNames": { "notes": "Notes", "outline": "Outline" }
+}

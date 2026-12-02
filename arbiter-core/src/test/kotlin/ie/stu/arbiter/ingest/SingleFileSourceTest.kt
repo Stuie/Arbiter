@@ -78,9 +78,31 @@ class SingleFileSourceTest {
     }
 
     @Test
-    fun `ManuscriptSources stand-in rejects source types it does not support yet`() {
+    fun `ManuscriptSources rejects a Word file given as a single-file source`() {
+        // The Phase 1 stand-in rejected every type but `file`; all types are supported now (ManuscriptSourcesTest),
+        // so this checks the configuration error that remains for `type: file`.
         assertFailsWith<ConfigException> {
-            ManuscriptSources.create(SourceConfig(SourceType.NEO, "lib"), IngestConfig(), dir)
+            ManuscriptSources.create(SourceConfig(SourceType.FILE, "draft.docx"), IngestConfig(), dir)
         }
+        assertIs<NeoLibrarySource>(ManuscriptSources.create(SourceConfig(SourceType.NEO, "lib"), IngestConfig(), dir))
+    }
+
+    @Test
+    fun `markdown chapters are cleaned by the markdown preset and plain text chapters are not`() {
+        val md = dir.resolve("c.md").apply { writeText("---\ntitle: x\n---\n# Scene\n\nShe *ran*.<!-- note -->\n") }
+        val chapter = SingleFileSource(md).load("c")
+        assertEquals("Scene\n\nShe ran.", chapter.text)
+        assertEquals("scene", chapter.sections.single().id)
+
+        val txt = dir.resolve("c.txt").apply { writeText("She *ran*.<!-- note -->\n") }
+        assertEquals("She *ran*.<!-- note -->", SingleFileSource(txt).load("c").text)
+    }
+
+    @Test
+    fun `chapter id and title can be given`() {
+        val file = dir.resolve("draft.md").apply { writeText("x") }
+        val source = SingleFileSource(file, chapterId = "ch-7", title = "Seven")
+        assertEquals(listOf(ChapterRef("ch-7", "Seven", 1)), source.chapters())
+        assertEquals(setOf("ch-7"), source.affectedChapters(file))
     }
 }

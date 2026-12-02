@@ -3,7 +3,9 @@ package ie.stu.arbiter.text
 import ie.stu.arbiter.model.TextSpan
 
 /**
- * Phase 1 stand-in quote locator (replaced by ING's `TolerantQuoteLocator`).
+ * Phase 1 stand-in quote locator, superseded by [TolerantQuoteLocator] (decision 0207). Kept unchanged so that
+ * existing callers (`SimpleChapterVerifier`'s default) and tests compile; new code should use
+ * [TolerantQuoteLocator].
  *
  * Normalizes quote and text with [normalizer] and looks for an exact substring match, then maps the match
  * back to original coordinates.
