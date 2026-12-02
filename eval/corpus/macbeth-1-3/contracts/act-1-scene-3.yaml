@@ -1,0 +1,28 @@
+# Contracts for Macbeth, Act I, Scene 3.
+chapter: 1
+
+must_establish:
+  setting: "The scene opens on a heath, in thunder, with the three Witches"
+  grudge: "The First Witch means to torment a sailor because his wife refused to share her chestnuts"
+
+must_occur:
+  - "The Second Witch says she has been killing swine"
+  - "The Witches hail Macbeth as Thane of Glamis, Thane of Cawdor, and king hereafter"
+  - "The Witches tell Banquo that he will father kings though he will not be one"
+  - "Ross tells Macbeth that the King has named him Thane of Cawdor"
+  - "Lady Macbeth reads her husband's letter about the Witches"
+  - "Duncan names his son Malcolm Prince of Cumberland"
+
+must_achieve:
+  - verse: "Most of the speech is in verse, the Witches' in short rhyming lines"
+  - asides: "Macbeth's asides let the audience hear thoughts he hides from the others"
+
+must_not:
+  - "No open declaration by Macbeth that he will murder the King"
+  - "No supernatural beings on stage"
+
+state_after:
+  macbeth:
+    title: "Macbeth has been named Thane of Cawdor"
+    leaving: "Macbeth is setting off with Banquo, Ross and Angus towards the King"
+  banquo: "Banquo has agreed to talk the prophecies over with Macbeth later"

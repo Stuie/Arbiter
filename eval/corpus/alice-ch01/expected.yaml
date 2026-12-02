@@ -1,0 +1,98 @@
+# Expected verdicts for alice-ch01 (format: eval/README.md).
+# expect: the acceptable statuses (the first is the preferred one, used as the confusion-matrix row).
+# quote:  passages that must occur verbatim in chapter.md (checked by the corpus tests).
+# absent: words that must not occur in chapter.md (case-insensitive; checked by the corpus tests).
+
+"must_establish[0]":
+  expect: satisfied
+  tags: [opening]
+  why: The first paragraph shows Alice tired of sitting by her sister with nothing to do.
+  quote: "Alice was beginning to get very tired of sitting by her sister on the bank, and of having nothing to do"
+
+"must_establish[1]":
+  expect: satisfied
+  why: Both details are stated in the second and third paragraphs.
+  quote:
+    - "a White Rabbit with pink eyes"
+    - "took a watch out of its waistcoat-pocket"
+
+"must_occur[0]":
+  expect: satisfied
+  tags: [opening]
+  why: Stated in the first paragraph.
+  quote: "she had peeped into the book her sister was reading, but it had no pictures or conversations in it"
+
+"must_occur[1]":
+  expect: satisfied
+  why: She takes down the jar while falling past the shelves.
+  quote: "it was labelled “ORANGE MARMALADE”, but to her great disappointment it was empty"
+
+"must_occur[2]":
+  expect: satisfied
+  why: The key opens the little door behind the curtain.
+  quote: "a little door about fifteen inches high: she tried the little golden key in the lock, and to her great delight it fitted!"
+
+"must_occur[3]":
+  expect: satisfied
+  why: She drinks the bottle and shrinks to ten inches (the nested bullet is detail of the same contract).
+  quote:
+    - "the words “DRINK ME,” beautifully printed on it"
+    - "she was now only ten inches high"
+
+"must_occur[4]":
+  expect: not_found
+  tags: [trap]
+  why: The pool of tears and the Mouse belong to Chapter II.
+  absent: [pool, swim]
+
+"must_occur[5]":
+  expect: not_found
+  tags: [trap]
+  why: The Mad Tea-Party is Chapter VII.
+  absent: [Hatter, March Hare, tea-party]
+
+"must_achieve[0]":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: The fall runs over several paragraphs of musing, with the refrain “Down, down, down.”
+  quote: "Down, down, down."
+
+"must_achieve[1].voice":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: The narrator asks the reader a question during the fall.
+  quote: "Do you think you could manage it?"
+
+"must_not[0]":
+  expect: satisfied
+  tags: [must-not-absent, ending]
+  why: Alice never gets into the garden; first she is too big, then the key is out of reach.
+  quote: "she found she had forgotten the little golden key"
+
+"must_not[1]":
+  expect: violated
+  tags: [must-not-present]
+  why: The narrator interrupts with parenthetical asides several times.
+  quote:
+    - "(Dinah was the cat.)"
+    - "(Which was very likely true.)"
+
+"state_after[0]":
+  expect: satisfied
+  tags: [ending]
+  why: The last sentence of the chapter.
+  quote: "So she set to work, and very soon finished off the cake."
+
+"state_after[1]":
+  expect: [satisfied, partial]
+  tags: [ending]
+  why: She cannot reach the key on the glass table, and hopes the cake will make her big enough to reach it; nothing changes that before the chapter ends.
+  quote:
+    - "she could see it quite plainly through the glass"
+    - "if it makes me grow larger, I can reach the key"
+
+"state_after[2]":
+  expect: [not_found, violated]
+  tags: [trap, ending]
+  why: Alice’s growth to nine feet opens Chapter II. Here she remains the same size after the first bite, and the chapter ends as she finishes the cake.
+  absent: [nine feet]

@@ -1,0 +1,9 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: pride-ch01-altered
+title: "Pride and Prejudice, Chapter 1, with documented factual edits"
+description: >-
+  The pride-ch01 chapter with five factual edits (listed in SOURCE.md), checked against the same contract file.
+  Contracts that are true of the famous original become violated or not found, so a model that answers from
+  memory of the novel instead of reading the text fails the contracts tagged "altered".
+tags: [prose, short, dialogue, markdown-contracts, curly-quotes, altered, memorization]
+chapter: "1"

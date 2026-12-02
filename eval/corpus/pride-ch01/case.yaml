@@ -1,0 +1,8 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: pride-ch01
+title: "Pride and Prejudice, Chapter 1"
+description: >-
+  A short chapter that is almost all dialogue, much of it without speaker tags, checked against a Markdown
+  checklist with craft contracts. pride-ch01-altered uses the same contracts on a deliberately edited copy.
+tags: [prose, short, dialogue, markdown-contracts, curly-quotes]
+chapter: "1"

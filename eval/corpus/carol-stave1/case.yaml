@@ -1,0 +1,9 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: carol-stave1
+title: "A Christmas Carol, Stave One: Marley’s Ghost"
+description: >-
+  A long chapter (about 6,400 words, roughly 8,500 tokens) with ASCII quotes and double-hyphen dashes.
+  Contracts on the first paragraphs and the last paragraph catch a prompt silently truncated by a small
+  context window (finding F01). Includes memorization traps from Staves Two and Three.
+tags: [prose, long, yaml-contracts, ascii-typography, truncation]
+chapter: "1"

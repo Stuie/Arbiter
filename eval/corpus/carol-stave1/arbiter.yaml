@@ -1,0 +1,7 @@
+# Arbiter project for the eval case carol-stave1 (metadata in case.yaml, verdicts in expected.yaml).
+source:
+  type: file
+  path: chapter.md
+
+contracts:
+  dir: contracts

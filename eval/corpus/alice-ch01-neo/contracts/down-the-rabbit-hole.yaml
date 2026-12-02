@@ -1,0 +1,24 @@
+# Contracts for the Neo chapter "Down the Rabbit-Hole". The outline cards in book.json add five more
+# (outline.chapter and one per section note).
+chapter: ch-mi3k9w1b-q4zt
+
+must_establish:
+  opening: "Alice is sitting by her sister on the bank, bored, when the chapter begins"
+
+must_occur:
+  - "Alice follows the White Rabbit down a large rabbit-hole under the hedge"
+  - "Alice forgets her own name and reads it from the label in her pinafore"
+  - "Alice swims in a pool of tears with a Mouse"
+
+must_achieve:
+  - pacing: "The chapter moves from drowsy boredom to wonder without stalling"
+
+must_not:
+  - "No unfinished notes or placeholder marks (TK, ⚑, bracketed reminders) are left in the prose"
+  - "No growth spurt for Alice; she never grows taller in this chapter"
+  - "No tears from Alice; she stays composed throughout"
+
+state_after:
+  alice:
+    size: "Alice is still small at the end, no bigger than she was before she ate the cake"
+    location: "Alice is still in the hall, by the glass table"

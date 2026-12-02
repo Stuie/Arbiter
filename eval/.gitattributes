@@ -1,0 +1,3 @@
+# Corpus files are fixtures: their exact bytes matter (evidence spans, Neo HTML, chapter hygiene tests).
+# Keep LF line endings in the working tree on every platform, whatever core.autocrlf says.
+* text=auto eol=lf

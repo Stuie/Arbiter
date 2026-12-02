@@ -1,0 +1,7 @@
+# Arbiter project for the eval case pride-ch01 (metadata in case.yaml, verdicts in expected.yaml).
+source:
+  type: file
+  path: chapter.md
+
+contracts:
+  dir: contracts

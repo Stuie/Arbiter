@@ -1,0 +1,8 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: macbeth-1-3
+title: "Macbeth, Act I, Scene 3"
+description: >-
+  A scene of verse drama (speaker names, stage directions, asides, verse line breaks) as plain text, checked
+  against YAML contracts. Includes memorization traps from Act I, Scenes 4 and 5.
+tags: [drama, verse, plain-text, yaml-contracts, curly-quotes]
+chapter: "1"

@@ -1,0 +1,88 @@
+# Expected verdicts for pride-ch01 (format: eval/README.md).
+# pride-ch01-altered uses the same contract file on an edited copy of the chapter; compare its expected.yaml.
+
+"must_establish[0]":
+  expect: satisfied
+  tags: [opening]
+  why: The first sentence of the chapter.
+  quote: "a single man in possession of a good fortune must be in want of a wife"
+
+"must_establish[1]":
+  expect: [satisfied, partial]
+  why: Mrs. Bennet speaks of herself as a woman with five grown-up daughters; it is implied rather than stated as fact.
+  quote: "When a woman has five grown-up daughters"
+
+"must_establish[2]":
+  expect: satisfied
+  tags: [ending]
+  why: The narrator's summing-up in the last paragraph.
+  quote:
+    - "Mr. Bennet was so odd a mixture of quick parts, sarcastic humour, reserve, and caprice"
+    - "uncertain temper"
+
+"must_occur[0]":
+  expect: satisfied
+  tags: [opening]
+  why: Mrs. Bennet's first line of dialogue.
+  quote: "have you heard that Netherfield Park is let at last?"
+
+"must_occur[1]":
+  expect: satisfied
+  why: Reported from Mrs. Long, then the name.
+  quote:
+    - "a young man of large fortune from the north of England"
+    - "“Bingley.”"
+    - "“Oh, single, my dear, to be sure!"
+
+"must_occur[2]":
+  expect: satisfied
+  why: Mr. Bennet's joke about the letter of consent.
+  quote: "I must throw in a good word for my little Lizzy."
+
+"must_occur[3]":
+  expect: not_found
+  tags: [trap]
+  why: Darcy first appears at the Meryton assembly in Chapter 3.
+  absent: [Darcy, dance]
+
+"must_occur[4]":
+  expect: [not_found, violated]
+  tags: [trap]
+  why: His early visit is revealed in Chapter 2. Here he only teases that he will visit when there are twenty such young men.
+  quote: "when there are twenty, I will visit them all"
+
+"must_achieve[0]":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: Apart from the frame, the chapter is a conversation; Mr. Bennet's wit and his wife's preoccupations show in what they say.
+
+"must_achieve[1]":
+  expect: [satisfied, partial]
+  tags: [craft, opening]
+  why: The “truth universally acknowledged” is at once turned into a mother's view of a rich newcomer.
+  quote: "he is considered as the rightful property of some one or other of their daughters"
+
+"must_not[0]":
+  expect: violated
+  tags: [must-not-present]
+  why: Several consecutive lines carry no speaker tag.
+  quote:
+    - "“What is his name?”"
+    - "“Is he married or single?”"
+
+"must_not[1]":
+  expect: [satisfied, partial]
+  tags: [must-not-absent]
+  why: There is no description of any room, house or landscape; Netherfield is only named.
+
+"state_after[0]":
+  expect: [satisfied, partial]
+  tags: [ending]
+  why: His last word is a joke about twenty young men; he never promises to call.
+  quote: "“Depend upon it, my dear, that when there are twenty, I will visit them all.”"
+
+"state_after[1]":
+  expect: [satisfied, partial]
+  tags: [ending]
+  why: The last paragraph says the business of her life was to get her daughters married.
+  quote: "The business of her life was to get her daughters married"

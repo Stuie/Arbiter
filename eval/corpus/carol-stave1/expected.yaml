@@ -1,0 +1,97 @@
+# Expected verdicts for carol-stave1 (format: eval/README.md).
+# The chapter is long on purpose: "opening" and "ending" contracts can only be judged if the whole stave
+# reaches the model. A silently truncated prompt loses one end of the chapter.
+
+"must_establish.burial_register":
+  expect: satisfied
+  tags: [opening]
+  why: The first paragraph, almost word for word.
+  quote: "The register of his burial was signed by the clergyman, the clerk, the undertaker, and the chief mourner. Scrooge signed it"
+
+"must_establish.sole_mourner":
+  expect: satisfied
+  tags: [opening]
+  why: The third paragraph lists every way Scrooge was Marley's sole survivor.
+  quote: "Scrooge was his sole executor, his sole administrator, his sole assign, his sole residuary legatee, his sole friend, and sole mourner."
+
+"must_occur[0]":
+  expect: satisfied
+  why: The nephew's visit, invitation and Scrooge's refusal.
+  quote:
+    - "A merry Christmas, uncle! God save you!"
+    - "Come! Dine with us to-morrow."
+    - "Scrooge said that he would see him--yes, indeed he did."
+
+"must_occur[1]":
+  expect: satisfied
+  why: The two portly gentlemen collecting for the poor.
+  quote:
+    - "They were portly gentlemen"
+    - "Are there no prisons?"
+    - "And the Union workhouses?"
+
+"must_occur[2]":
+  expect: satisfied
+  why: The knocker turns into Marley's face as Scrooge opens his door.
+  quote: "not a knocker, but Marley's face."
+
+"must_occur[3]":
+  expect: satisfied
+  why: Said by the Ghost near the end of the stave.
+  quote: "by Three Spirits."
+
+"must_occur[4]":
+  expect: not_found
+  tags: [trap]
+  why: That is Stave Two; this stave ends before any Spirit comes.
+  absent: [Christmas Past, school]
+
+"must_occur[5]":
+  expect: not_found
+  tags: [trap]
+  why: That is Stave Three; the clerk is never named in this stave and Tiny Tim does not appear.
+  absent: [Cratchit, Tiny Tim]
+
+"must_achieve[0].atmosphere":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: The fog and cold are described at length in the counting-house scene.
+  quote: "The fog came pouring in at every chink and keyhole"
+
+"must_achieve[1].humour":
+  expect: [satisfied, partial]
+  tags: [craft]
+  why: Comic similes and asides run through the ghost scenes.
+  quote: "like a bad lobster in a dark cellar"
+
+"must_not[0]":
+  expect: satisfied
+  tags: [must-not-absent]
+  why: Scrooge refuses the invitation outright and keeps saying "Good afternoon!".
+  quote: "Scrooge said that he would see him--yes, indeed he did."
+
+"must_not[1]":
+  expect: violated
+  tags: [must-not-present]
+  why: The narrator talks to the reader from the second paragraph on.
+  quote:
+    - "Mind! I don't mean to say that I know, of my own knowledge"
+    - "And then let any man explain to me, if he can"
+
+"state_after.scrooge.location":
+  expect: satisfied
+  tags: [ending]
+  why: The last sentence of the stave.
+  quote: "went straight to bed, without undressing, and fell asleep upon the instant."
+
+"state_after.scrooge.expects":
+  expect: satisfied
+  tags: [ending]
+  why: The Ghost's instructions shortly before the end.
+  quote: "Expect the first to-morrow, when the bell tolls One."
+
+"state_after.scrooge.humbug":
+  expect: satisfied
+  tags: [ending]
+  why: The last paragraph of the stave.
+  quote: 'He tried to say "Humbug!" but stopped at the first syllable.'
