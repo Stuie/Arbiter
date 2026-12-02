@@ -446,6 +446,8 @@ class OllamaClientTest {
         assertFalse(health.modelAvailable)
         assertTrue(health.message!!.contains("http://ollama.test"))
         assertEquals(1, server.requests.size)
+        assertEquals(1, Regex("Cannot reach Ollama").findAll(health.message!!).count(), health.message)
+        assertTrue(health.message!!.contains("refused") && health.message!!.endsWith("Is it running (`ollama serve`)?"), health.message)
     }
 
     @Test

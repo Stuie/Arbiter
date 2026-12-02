@@ -39,7 +39,9 @@ import kotlinx.serialization.json.put
  * Servers differ in which parameters they accept, so when a server rejects one with HTTP 400 the client adapts
  * and retries (decision 0408): it drops `temperature`, `seed` or `reasoning_effort`, switches between
  * `max_completion_tokens` and `max_tokens`, or falls back from `json_schema` to `json_object` to no
- * `response_format`. Each adaptation adds a note to [LlmResponse.warnings] and is remembered for later requests.
+ * `response_format`. Each adaptation adds a note to [LlmResponse.warnings] and, once the adapted request
+ * succeeds, is remembered for later requests. A 400 that rejects the token limit's *value* ("too large", "at
+ * most N") is not taken as the field being unsupported (decision 0906).
  *
  * Errors: 401/403 → [LlmAuthException]; unknown model → [ModelNotFoundException]; a context-length error →
  * [ContextWindowExceededException]; unreachable or 5xx/429 after retries → [LlmConnectionException];
@@ -94,11 +96,12 @@ class OpenAiCompatibleClient(
                 val adapted = adapt(current, request, ErrorDetail.parse(reply.body), warnings)
                 if (adapted != null) {
                     current = adapted
-                    compat = adapted
                     return@repeat
                 }
             }
             if (!reply.isSuccess) throw statusError(reply, request)
+            // Remember what this server accepts only once a request in that dialect has worked.
+            compat = current
             return parseCompletion(reply.body, warnings)
         }
         throw LlmResponseException("The server at $baseUrl kept rejecting the request after adjusting its parameters")
@@ -195,7 +198,7 @@ class OpenAiCompatibleClient(
                 "'${request.options.reasoning.name.lowercase()}' was ignored."
             return c.copy(sendReasoning = false)
         }
-        if (request.options.maxOutputTokens != null && mentions(c.tokenLimitField)) {
+        if (request.options.maxOutputTokens != null && mentions(c.tokenLimitField) && VALUE_WORDS.none { text.contains(it) }) {
             val other = if (c.tokenLimitField == FIELD_MAX_TOKENS) FIELD_MAX_COMPLETION_TOKENS else FIELD_MAX_TOKENS
             if (!c.triedOtherTokenField) return c.copy(tokenLimitField = other, triedOtherTokenField = true)
         }
@@ -357,6 +360,15 @@ class OpenAiCompatibleClient(
         private val REJECTION_WORDS = listOf(
             "unsupported", "not supported", "does not support", "unrecognized", "unknown", "not allowed",
             "not permitted", "extra inputs", "invalid", "must be",
+        )
+
+        /**
+         * Words that mark a 400 about the token limit as rejecting its value (too large for the model), not the
+         * field itself; switching fields would not help then.
+         */
+        private val VALUE_WORDS = listOf(
+            "too large", "too small", "too high", "at most", "at least", "range", "less than", "greater than",
+            "maximum", "minimum", "exceed",
         )
 
         /** Context-length fields servers put on `/models` entries (OpenRouter, vLLM, LM Studio and others). */

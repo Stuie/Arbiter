@@ -149,6 +149,62 @@ class OpenAiCompatibleClientTest {
     }
 
     @Test
+    fun `a token limit that is too large is not taken as an unsupported field`() = runTest {
+        server.sequence(
+            "/chat/completions",
+            {
+                json(
+                    error("max_completion_tokens is too large: 5000. This model supports at most 1000 completion tokens.", param = "max_completion_tokens"),
+                    HttpStatusCode.BadRequest,
+                )
+            },
+            { json(COMPLETION_OK) },
+        )
+        val llm = client()
+
+        val e = assertFailsWith<LlmResponseException> { llm.complete(LlmRequest(null, "u", LlmOptions(maxOutputTokens = 5000))) }
+        assertTrue(e.message!!.contains("too large"), e.message)
+        llm.complete(LlmRequest(null, "u", LlmOptions(maxOutputTokens = 100)))
+
+        assertEquals(2, server.requestsTo("/chat/completions").size, "no retry with the other field")
+        assertEquals(100, body(1)["max_completion_tokens"]!!.jsonPrimitive.int, "the field is unchanged for later requests")
+        assertNull(body(1)["max_tokens"])
+    }
+
+    @Test
+    fun `a value-range message without a param field does not switch the field either`() = runTest {
+        server.sequence(
+            "/chat/completions",
+            { json(error("Invalid max_tokens value, the valid range of max_tokens is [1, 8192]"), HttpStatusCode.BadRequest) },
+            { json(COMPLETION_OK) },
+        )
+        val llm = client(baseUrl = "https://api.deepseek.example/v1")
+
+        assertFailsWith<LlmResponseException> { llm.complete(LlmRequest(null, "u", LlmOptions(maxOutputTokens = 12544))) }
+        llm.complete(LlmRequest(null, "u", LlmOptions(maxOutputTokens = 100)))
+
+        assertEquals(2, server.requestsTo("/chat/completions").size)
+        assertEquals(100, body(1)["max_tokens"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `an adaptation is remembered only after a request with it succeeds`() = runTest {
+        server.sequence(
+            "/chat/completions",
+            { json(error("Unsupported parameter: 'max_completion_tokens'", param = "max_completion_tokens"), HttpStatusCode.BadRequest) },
+            { json(error("messages must not be empty"), HttpStatusCode.BadRequest) },
+            { json(COMPLETION_OK) },
+        )
+        val llm = client()
+
+        assertFailsWith<LlmResponseException> { llm.complete(LlmRequest(null, "u", LlmOptions(maxOutputTokens = 100))) }
+        llm.complete(LlmRequest(null, "u", LlmOptions(maxOutputTokens = 100)))
+
+        assertTrue(body(1).containsKey("max_tokens"))
+        assertTrue(body(2).containsKey("max_completion_tokens"), "the failed attempt's switch was not kept")
+    }
+
+    @Test
     fun `other 400s are not retried`() = runTest {
         completions(COMPLETION_OK)
         server.on("/chat/completions") { json(error("messages must not be empty"), HttpStatusCode.BadRequest) }

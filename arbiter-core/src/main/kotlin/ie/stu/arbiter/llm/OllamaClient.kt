@@ -224,10 +224,12 @@ class OllamaClient(
         } catch (e: CancellationException) {
             throw e
         } catch (e: LlmConnectionException) {
+            // The transport message already says "Cannot reach Ollama at <url>: <cause>"; add only the hint.
+            val reason = e.message?.takeIf { it.isNotBlank() } ?: "Cannot reach Ollama at $baseUrl"
             return LlmHealth(
                 reachable = false,
                 modelAvailable = false,
-                message = "Cannot reach Ollama at $baseUrl. Is it running (`ollama serve`)? ${e.message}",
+                message = if (reason.startsWith("Cannot reach")) "${reason.trimEnd('.')}. Is it running (`ollama serve`)?" else reason,
             )
         } catch (e: ArbiterException) {
             return LlmHealth(reachable = true, modelAvailable = false, message = e.message)
