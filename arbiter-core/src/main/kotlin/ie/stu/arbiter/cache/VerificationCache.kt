@@ -8,8 +8,14 @@ import kotlinx.serialization.Serializable
 import java.security.MessageDigest
 import java.time.Instant
 
+/*
+ * v1 cache model, kept compiling but UNUSED since Phase 1 (decision 0102): nothing reads or writes
+ * `arbiter-cache.yaml` any more, and its reuse rule is unsound (findings F03, F04, F05). The VER workstream
+ * replaces everything in `cache/` with cache v2 (decision 0008); `computeHash` may be reused.
+ */
+
 /**
- * Represents a cached verification result for a single contract.
+ * v1: a cached verification result for a single contract.
  */
 @Serializable
 data class CachedVerification(
@@ -22,12 +28,14 @@ data class CachedVerification(
     val verifiedAt: String  // ISO-8601 timestamp
 ) {
     companion object {
+        /** Captures [result] for [contract]; keeps only the first evidence quote (v1 had a single string). */
         fun fromResult(result: VerificationResult, contract: Contract): CachedVerification {
+            val evidence = result.evidence.firstOrNull()?.quote
             return CachedVerification(
                 status = result.status,
                 confidence = result.confidence,
-                evidence = result.evidence,
-                evidenceHash = result.evidence?.let { computeHash(it) },
+                evidence = evidence,
+                evidenceHash = evidence?.let { computeHash(it) },
                 contractHash = computeHash(contract.description),
                 note = result.note,
                 verifiedAt = Instant.now().toString()
@@ -37,7 +45,7 @@ data class CachedVerification(
 }
 
 /**
- * The full verification cache for a chapter.
+ * v1: the full verification cache for a chapter.
  */
 @Serializable
 data class VerificationCacheData(
@@ -45,7 +53,7 @@ data class VerificationCacheData(
     val verifications: Map<String, CachedVerification> = emptyMap()
 ) {
     /**
-     * Check if a cached verification is still valid.
+     * Check if a cached verification is still valid (v1 rule).
      *
      * A cached result is valid if:
      * 1. The contract description hasn't changed (same hash)
@@ -91,7 +99,7 @@ data class VerificationCacheData(
 }
 
 /**
- * Compute a SHA-256 hash of the given text.
+ * Compute a SHA-256 hash of the given text (UTF-8), as 64 lower-case hex characters.
  */
 fun computeHash(text: String): String {
     val digest = MessageDigest.getInstance("SHA-256")

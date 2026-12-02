@@ -4,10 +4,13 @@ import ie.stu.arbiter.model.Confidence
 import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractPath
+import ie.stu.arbiter.model.Evidence
 import ie.stu.arbiter.model.VerificationStatus
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ResponseParserTest {
 
@@ -32,8 +35,9 @@ class ResponseParserTest {
 
         assertEquals(VerificationStatus.SATISFIED, result.status)
         assertEquals(Confidence.HIGH, result.confidence)
-        assertEquals("Renick Val wiped the sweat from his forehead", result.evidence)
+        assertEquals(listOf(Evidence.unverified("Renick Val wiped the sweat from his forehead")), result.evidence)
         assertNull(result.note)
+        assertNull(result.error)
     }
 
     @Test
@@ -53,7 +57,7 @@ class ResponseParserTest {
 
         assertEquals(VerificationStatus.PARTIAL, result.status)
         assertEquals(Confidence.MEDIUM, result.confidence)
-        assertEquals("The character is mentioned", result.evidence)
+        assertEquals("The character is mentioned", result.evidence.single().quote)
         assertEquals("Name implied but not stated", result.note)
     }
 
@@ -74,7 +78,7 @@ class ResponseParserTest {
 
         assertEquals(VerificationStatus.NOT_FOUND, result.status)
         assertEquals(Confidence.LOW, result.confidence)
-        assertNull(result.evidence)
+        assertTrue(result.evidence.isEmpty())
         assertEquals("No mention of character name", result.note)
     }
 
@@ -95,25 +99,39 @@ class ResponseParserTest {
     }
 
     @Test
-    fun `handles malformed JSON gracefully`() {
-        val response = "This is not valid JSON at all"
+    fun `malformed JSON becomes an ERROR result, not a fake not_found`() {
+        val result = ResponseParser.parse("This is not valid JSON at all", sampleContract)
 
-        val result = ResponseParser.parse(response, sampleContract)
-
-        assertEquals(VerificationStatus.NOT_FOUND, result.status)
+        assertEquals(VerificationStatus.ERROR, result.status)
         assertEquals(Confidence.LOW, result.confidence)
-        assertNull(result.evidence)
+        assertTrue(result.evidence.isEmpty())
+        assertNotNull(result.error)
         assertEquals(sampleContract, result.contract)
     }
 
     @Test
-    fun `handles empty response gracefully`() {
-        val response = ""
+    fun `empty response becomes an ERROR result`() {
+        val result = ResponseParser.parse("", sampleContract)
 
-        val result = ResponseParser.parse(response, sampleContract)
-
-        assertEquals(VerificationStatus.NOT_FOUND, result.status)
+        assertEquals(VerificationStatus.ERROR, result.status)
         assertEquals(Confidence.LOW, result.confidence)
+        assertNotNull(result.error)
+    }
+
+    @Test
+    fun `unknown status becomes an ERROR result naming the status`() {
+        val result = ResponseParser.parse("""{"status": "kinda", "confidence": "high"}""", sampleContract)
+
+        assertEquals(VerificationStatus.ERROR, result.status)
+        assertTrue(result.error!!.contains("kinda"))
+    }
+
+    @Test
+    fun `the model cannot claim the ERROR status itself`() {
+        val result = ResponseParser.parse("""{"status": "error", "confidence": "high"}""", sampleContract)
+
+        assertEquals(VerificationStatus.ERROR, result.status)
+        assertTrue(result.error!!.contains("unknown status"))
     }
 
     @Test
@@ -134,6 +152,12 @@ class ResponseParserTest {
     }
 
     @Test
+    fun `unknown or missing confidence falls back to low`() {
+        assertEquals(Confidence.LOW, ResponseParser.parse("""{"status": "partial", "confidence": "sure"}""", sampleContract).confidence)
+        assertEquals(Confidence.LOW, ResponseParser.parse("""{"status": "partial"}""", sampleContract).confidence)
+    }
+
+    @Test
     fun `filters out string null values for evidence`() {
         val response = """
             {
@@ -146,7 +170,7 @@ class ResponseParserTest {
 
         val result = ResponseParser.parse(response, sampleContract)
 
-        assertNull(result.evidence)
+        assertTrue(result.evidence.isEmpty())
         assertNull(result.note)
     }
 }

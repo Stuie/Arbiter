@@ -27,16 +27,14 @@ enum class OutputFormat {
  * Create a formatter for the specified output format.
  *
  * @param format The output format to use
- * @param showTimings Whether to show timing information (only affects TEXT format)
- * @param timings Map of contract path to duration in milliseconds
+ * @param showTimings Whether to show per-result and total timing information (only affects TEXT format)
  * @param problemsOnly If true, hide SATISFIED results (only affects TEXT format)
  */
 fun createFormatter(
     format: OutputFormat,
     showTimings: Boolean = false,
-    timings: Map<String, Long> = emptyMap(),
     problemsOnly: Boolean = false
 ): OutputFormatter = when (format) {
-    OutputFormat.TEXT -> TextFormatter(showTimings, timings, problemsOnly)
+    OutputFormat.TEXT -> TextFormatter(showTimings, problemsOnly)
     OutputFormat.JSON -> JsonFormatter()
 }

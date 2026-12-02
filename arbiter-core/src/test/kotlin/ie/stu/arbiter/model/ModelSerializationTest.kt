@@ -1,9 +1,14 @@
 package ie.stu.arbiter.model
 
-import kotlinx.serialization.encodeToString
+import ie.stu.arbiter.ingest.ChapterKind
+import ie.stu.arbiter.ingest.ChapterRef
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * Tests for model serialization round-trips.
@@ -30,24 +35,48 @@ class ModelSerializationTest {
         val deserialized = json.decodeFromString<Contract>(serialized)
 
         assertEquals(original, deserialized)
+        assertEquals(ContractScope.Chapter, deserialized.scope)
     }
 
     @Test
     fun `Contract with all categories serializes correctly`() {
-        val categories = ContractCategory.entries
-
-        categories.forEach { category ->
+        ContractCategory.entries.forEach { category ->
             val original = Contract(
-                path = ContractPath("test.${category.name.lowercase()}"),
+                path = ContractPath("test.${category.key}"),
                 description = "Test for $category",
                 category = category
             )
 
-            val serialized = json.encodeToString(original)
-            val deserialized = json.decodeFromString<Contract>(serialized)
+            val deserialized = json.decodeFromString<Contract>(json.encodeToString(original))
 
             assertEquals(original.category, deserialized.category)
         }
+    }
+
+    @Test
+    fun `section scope and origin round-trip with a type discriminator`() {
+        val original = Contract(
+            path = ContractPath("outline.sec-ab12"),
+            description = "Renick realises the letter is forged",
+            category = ContractCategory.OUTLINE,
+            scope = ContractScope.Section("sec-ab12"),
+            origin = ContractOrigin(ContractFormat.OUTLINE_CARD, file = "book.json", line = null),
+        )
+
+        val serialized = json.encodeToString(original)
+        val deserialized = json.decodeFromString<Contract>(serialized)
+
+        assertEquals(original, deserialized)
+        val scope = json.parseToJsonElement(serialized).jsonObject["scope"]!!.jsonObject
+        assertEquals("section", scope["type"]!!.jsonPrimitive.content)
+        assertEquals("sec-ab12", scope["sectionId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `chapter scope serializes as its type only`() {
+        val serialized = Json.encodeToString<ContractScope>(ContractScope.Chapter)
+        assertEquals("""{"type":"chapter"}""", serialized)
+        assertEquals(ContractScope.Chapter, Json.decodeFromString<ContractScope>(serialized))
     }
 
     // --- ContractPath tests ---
@@ -63,8 +92,7 @@ class ModelSerializationTest {
 
     @Test
     fun `ContractPath deserializes from string`() {
-        val serialized = "\"must_occur[0]\""
-        val deserialized = json.decodeFromString<ContractPath>(serialized)
+        val deserialized = json.decodeFromString<ContractPath>("\"must_occur[0]\"")
 
         assertEquals("must_occur[0]", deserialized.value)
     }
@@ -81,18 +109,22 @@ class ModelSerializationTest {
             ),
             status = VerificationStatus.SATISFIED,
             confidence = Confidence.HIGH,
-            evidence = "The city gleamed in the morning light",
-            note = "Clear visual description"
+            evidence = listOf(
+                Evidence.located("The city gleamed in the morning light", TextSpan(10, 47)),
+                Evidence.unverified("a paraphrase the model made up"),
+            ),
+            note = "Clear visual description",
+            fromCache = true,
+            durationMs = 1234,
         )
 
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<VerificationResult>(serialized)
+        val deserialized = json.decodeFromString<VerificationResult>(json.encodeToString(original))
 
         assertEquals(original, deserialized)
     }
 
     @Test
-    fun `VerificationResult with null fields serializes correctly`() {
+    fun `VerificationResult with defaults serializes correctly`() {
         val original = VerificationResult(
             contract = Contract(
                 path = ContractPath("must_achieve.hook"),
@@ -101,38 +133,37 @@ class ModelSerializationTest {
             ),
             status = VerificationStatus.NOT_FOUND,
             confidence = Confidence.LOW,
-            evidence = null,
-            note = null
         )
 
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<VerificationResult>(serialized)
+        val deserialized = json.decodeFromString<VerificationResult>(json.encodeToString(original))
 
         assertEquals(original, deserialized)
-        assertEquals(null, deserialized.evidence)
+        assertTrue(deserialized.evidence.isEmpty())
         assertEquals(null, deserialized.note)
+        assertEquals(null, deserialized.error)
+    }
+
+    @Test
+    fun `ERROR result carries its explanation`() {
+        val contract = Contract(ContractPath("must_occur[0]"), "Something happens", ContractCategory.MUST_OCCUR)
+        val original = VerificationResult.error(contract, "The model's reply was not valid JSON", durationMs = 50)
+
+        val deserialized = json.decodeFromString<VerificationResult>(json.encodeToString(original))
+
+        assertEquals(VerificationStatus.ERROR, deserialized.status)
+        assertEquals(Confidence.LOW, deserialized.confidence)
+        assertEquals("The model's reply was not valid JSON", deserialized.error)
+        assertEquals(original, deserialized)
     }
 
     @Test
     fun `VerificationResult with all statuses serializes correctly`() {
-        val statuses = VerificationStatus.entries
-        val contract = Contract(
-            path = ContractPath("test"),
-            description = "test",
-            category = ContractCategory.MUST_ACHIEVE
-        )
+        val contract = Contract(path = ContractPath("test"), description = "test", category = ContractCategory.MUST_ACHIEVE)
 
-        statuses.forEach { status ->
-            val original = VerificationResult(
-                contract = contract,
-                status = status,
-                confidence = Confidence.MEDIUM,
-                evidence = null,
-                note = null
-            )
+        VerificationStatus.entries.forEach { status ->
+            val original = VerificationResult(contract = contract, status = status, confidence = Confidence.MEDIUM)
 
-            val serialized = json.encodeToString(original)
-            val deserialized = json.decodeFromString<VerificationResult>(serialized)
+            val deserialized = json.decodeFromString<VerificationResult>(json.encodeToString(original))
 
             assertEquals(status, deserialized.status)
         }
@@ -140,24 +171,12 @@ class ModelSerializationTest {
 
     @Test
     fun `VerificationResult with all confidence levels serializes correctly`() {
-        val confidences = Confidence.entries
-        val contract = Contract(
-            path = ContractPath("test"),
-            description = "test",
-            category = ContractCategory.MUST_ACHIEVE
-        )
+        val contract = Contract(path = ContractPath("test"), description = "test", category = ContractCategory.MUST_ACHIEVE)
 
-        confidences.forEach { confidence ->
-            val original = VerificationResult(
-                contract = contract,
-                status = VerificationStatus.PARTIAL,
-                confidence = confidence,
-                evidence = null,
-                note = null
-            )
+        Confidence.entries.forEach { confidence ->
+            val original = VerificationResult(contract = contract, status = VerificationStatus.PARTIAL, confidence = confidence)
 
-            val serialized = json.encodeToString(original)
-            val deserialized = json.decodeFromString<VerificationResult>(serialized)
+            val deserialized = json.decodeFromString<VerificationResult>(json.encodeToString(original))
 
             assertEquals(confidence, deserialized.confidence)
         }
@@ -167,34 +186,17 @@ class ModelSerializationTest {
 
     @Test
     fun `VerificationSummary serializes correctly`() {
-        val original = VerificationSummary(
-            total = 15,
-            satisfied = 10,
-            partial = 3,
-            notFound = 1,
-            violated = 1
-        )
+        val original = VerificationSummary(total = 16, satisfied = 10, partial = 3, notFound = 1, violated = 1, errors = 1)
 
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<VerificationSummary>(serialized)
+        val deserialized = json.decodeFromString<VerificationSummary>(json.encodeToString(original))
 
         assertEquals(original, deserialized)
     }
 
     @Test
-    fun `VerificationSummary with zeros serializes correctly`() {
-        val original = VerificationSummary(
-            total = 0,
-            satisfied = 0,
-            partial = 0,
-            notFound = 0,
-            violated = 0
-        )
-
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<VerificationSummary>(serialized)
-
-        assertEquals(original, deserialized)
+    fun `VerificationSummary does not serialize derived problems count`() {
+        val serialized = Json.encodeToString(VerificationSummary(2, 1, 1, 0, 0, 0))
+        assertTrue("problems" !in serialized, serialized)
     }
 
     // --- ChapterVerificationReport tests ---
@@ -206,23 +208,15 @@ class ModelSerializationTest {
         val serialized = json.encodeToString(original)
         val deserialized = json.decodeFromString<ChapterVerificationReport>(serialized)
 
-        assertEquals(original.draftPath, deserialized.draftPath)
-        assertEquals(original.contractsPath, deserialized.contractsPath)
-        assertEquals(original.results.size, deserialized.results.size)
-        assertEquals(original.summary, deserialized.summary)
+        assertEquals(original, deserialized)
+        assertEquals(2, deserialized.schemaVersion)
     }
 
     @Test
     fun `ChapterVerificationReport with empty results serializes correctly`() {
-        val original = ChapterVerificationReport(
-            draftPath = "empty.md",
-            contractsPath = "empty.yaml",
-            results = emptyList(),
-            summary = VerificationSummary(0, 0, 0, 0, 0)
-        )
+        val original = createFullReport().copy(results = emptyList(), summary = VerificationSummary.fromResults(emptyList()))
 
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<ChapterVerificationReport>(serialized)
+        val deserialized = json.decodeFromString<ChapterVerificationReport>(json.encodeToString(original))
 
         assertEquals(original, deserialized)
         assertEquals(0, deserialized.results.size)
@@ -235,51 +229,58 @@ class ModelSerializationTest {
             createResult("second", VerificationStatus.PARTIAL),
             createResult("third", VerificationStatus.NOT_FOUND)
         )
+        val original = createFullReport().copy(results = results, summary = VerificationSummary.fromResults(results))
 
-        val original = ChapterVerificationReport(
-            draftPath = "test.md",
-            contractsPath = "test.yaml",
-            results = results,
-            summary = VerificationSummary.fromResults(results)
-        )
+        val deserialized = json.decodeFromString<ChapterVerificationReport>(json.encodeToString(original))
 
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<ChapterVerificationReport>(serialized)
-
-        assertEquals("first", deserialized.results[0].contract.path.value)
-        assertEquals("second", deserialized.results[1].contract.path.value)
-        assertEquals("third", deserialized.results[2].contract.path.value)
+        assertEquals(listOf("first", "second", "third"), deserialized.results.map { it.contract.path.value })
     }
 
     @Test
     fun `special characters in paths and descriptions serialize correctly`() {
         val original = Contract(
             path = ContractPath("must_establish.character[0].trait"),
-            description = """Quote: "He said, 'Hello!'" with tabs	and newlines
-""",
+            description = "Quote: \"He said, 'Hello!'\" with tabs\tand newlines\n",
             category = ContractCategory.MUST_ESTABLISH
         )
 
-        val serialized = json.encodeToString(original)
-        val deserialized = json.decodeFromString<Contract>(serialized)
+        val deserialized = json.decodeFromString<Contract>(json.encodeToString(original))
 
         assertEquals(original.path, deserialized.path)
         assertEquals(original.description, deserialized.description)
     }
 
-    private fun createResult(path: String, status: VerificationStatus): VerificationResult {
-        return VerificationResult(
-            contract = Contract(
-                path = ContractPath(path),
-                description = "Description for $path",
-                category = ContractCategory.MUST_ACHIEVE
-            ),
-            status = status,
-            confidence = Confidence.MEDIUM,
-            evidence = if (status != VerificationStatus.NOT_FOUND) "Some evidence" else null,
-            note = null
-        )
+    // --- Evidence and TextSpan invariants ---
+
+    @Test
+    fun `evidence is verified exactly when it has a span`() {
+        assertFailsWith<IllegalArgumentException> { Evidence("q", verified = true, span = null) }
+        assertFailsWith<IllegalArgumentException> { Evidence("q", verified = false, span = TextSpan(0, 1)) }
+        assertTrue(Evidence.located("q", TextSpan(0, 1)).verified)
+        assertEquals(null, Evidence.unverified("q").span)
     }
+
+    @Test
+    fun `text spans are half-open and validated`() {
+        val span = TextSpan(2, 5)
+        assertEquals(3, span.length)
+        assertEquals("llo", span.substringOf("hello world"))
+        assertTrue(TextSpan(3, 4) in span)
+        assertTrue(TextSpan(4, 4).isEmpty())
+        assertFailsWith<IllegalArgumentException> { TextSpan(-1, 2) }
+        assertFailsWith<IllegalArgumentException> { TextSpan(3, 2) }
+    }
+
+    private fun createResult(path: String, status: VerificationStatus): VerificationResult = VerificationResult(
+        contract = Contract(
+            path = ContractPath(path),
+            description = "Description for $path",
+            category = ContractCategory.MUST_ACHIEVE
+        ),
+        status = status,
+        confidence = Confidence.MEDIUM,
+        evidence = if (status != VerificationStatus.NOT_FOUND) listOf(Evidence.unverified("Some evidence")) else emptyList(),
+    )
 
     private fun createFullReport(): ChapterVerificationReport {
         val results = listOf(
@@ -287,12 +288,12 @@ class ModelSerializationTest {
                 contract = Contract(
                     path = ContractPath("must_establish.protagonist.name"),
                     description = "Character's name introduced",
-                    category = ContractCategory.MUST_ESTABLISH
+                    category = ContractCategory.MUST_ESTABLISH,
+                    origin = ContractOrigin(ContractFormat.YAML, "chapters/01/contracts.yaml", 3),
                 ),
                 status = VerificationStatus.SATISFIED,
                 confidence = Confidence.HIGH,
-                evidence = "Renick Val wiped the sweat",
-                note = null
+                evidence = listOf(Evidence.located("Renick Val wiped the sweat", TextSpan(0, 26))),
             ),
             VerificationResult(
                 contract = Contract(
@@ -302,8 +303,9 @@ class ModelSerializationTest {
                 ),
                 status = VerificationStatus.PARTIAL,
                 confidence = Confidence.MEDIUM,
-                evidence = "Something occurred",
-                note = "Implied but not explicit"
+                evidence = listOf(Evidence.unverified("Something occurred")),
+                note = "Implied but not explicit",
+                fromCache = true,
             ),
             VerificationResult(
                 contract = Contract(
@@ -313,16 +315,25 @@ class ModelSerializationTest {
                 ),
                 status = VerificationStatus.SATISFIED,
                 confidence = Confidence.HIGH,
-                evidence = null,
-                note = "No exposition found"
-            )
+                note = "No exposition found",
+            ),
+            VerificationResult.error(
+                Contract(ContractPath("state_after.renick.location"), "On the north road", ContractCategory.STATE_AFTER),
+                "The model's reply was cut off",
+            ),
         )
 
         return ChapterVerificationReport(
-            draftPath = "chapters/01/draft.md",
-            contractsPath = "chapters/01/contracts.yaml",
+            chapter = ChapterRef(id = "ch-musykuvn-8x5a", title = "The Road North", order = 2, kind = ChapterKind.CHAPTER),
+            source = "neo: My Novel (C:/library/book-abc)",
+            contractSources = listOf("contracts/ch02.yaml", "neo outline cards"),
             results = results,
-            summary = VerificationSummary.fromResults(results)
+            summary = VerificationSummary.fromResults(results),
+            stats = RunStats(
+                cacheHits = 1, cacheMisses = 3, llmCalls = 2, promptTokens = 9000, outputTokens = 700,
+                durationMs = 42_000, backend = "ollama", model = "gpt-oss:20b", promptVersion = "2",
+            ),
+            warnings = listOf("1 placeholder left in this chapter"),
         )
     }
 }

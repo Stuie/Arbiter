@@ -4,7 +4,7 @@ import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
 
 /**
- * Builds structured prompts for the LLM to verify contracts against prose.
+ * Phase 1 stand-in: the v1 single-contract prompt (replaced by VER's prompt v2).
  */
 object PromptBuilder {
 
@@ -41,7 +41,7 @@ Respond with EXACTLY this JSON format (no markdown, no explanation outside the J
 {
   "status": "satisfied|partial|not_found|violated",
   "confidence": "high|medium|low",
-  "evidence": "Quote or describe the relevant passage (or null if not found)",
+  "evidence": "Quote the relevant passage verbatim (or null if not found)",
   "note": "Brief clarification if needed (or null)"
 }
 
@@ -75,5 +75,8 @@ Respond ONLY with the JSON object:
 
         ContractCategory.STATE_AFTER ->
             "This is a STATE_AFTER contract. By the end of the prose, this state should be established."
+
+        ContractCategory.OUTLINE ->
+            "This is an OUTLINE contract: a terse note from the author's outline. Judge whether the prose accomplishes what the note intends."
     }
 }

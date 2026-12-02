@@ -1,6 +1,7 @@
 package ie.stu.arbiter.cli
 
 import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
@@ -10,12 +11,20 @@ import ie.stu.arbiter.Arbiter
 import ie.stu.arbiter.ArbiterException
 import ie.stu.arbiter.cli.output.OutputFormat
 import ie.stu.arbiter.cli.output.createFormatter
+import ie.stu.arbiter.isBackendUnavailable
+import ie.stu.arbiter.model.ChapterVerificationReport
+import ie.stu.arbiter.project.LlmConfig
+import ie.stu.arbiter.verifier.VerificationEvent
+import ie.stu.arbiter.verifier.VerifyOptions
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
 import kotlin.io.path.exists
 
 /**
- * CLI command to verify a chapter draft against its contracts.
+ * CLI command to verify a chapter draft against its contracts (legacy mode: one draft file, one contracts file).
+ *
+ * Phase 1: runs through the v2 core interfaces (`Arbiter.legacy`). Reports go to stdout; status, progress and
+ * errors go to stderr. The CLI workstream rebuilds this command in Phase 3 (project mode, exit codes, --fail-on).
  */
 class VerifyCommand : CliktCommand(name = "verify") {
     override fun help(context: com.github.ajalt.clikt.core.Context) =
@@ -32,13 +41,15 @@ class VerifyCommand : CliktCommand(name = "verify") {
         .default(OutputFormat.TEXT)
 
     private val ollamaUrl: String by option("--ollama-url", help = "Ollama base URL")
-        .default("http://127.0.0.1:11434")
+        .default(LlmConfig.DEFAULT_OLLAMA_BASE_URL)
 
     private val model: String by option("--model", "-m", help = "LLM model to use")
-        .default("gpt-oss:20b")
+        .default(LlmConfig.DEFAULT_OLLAMA_MODEL)
 
-    private val noCache: Boolean by option("--no-cache", help = "Disable caching, re-verify all contracts")
-        .flag(default = false)
+    private val noCache: Boolean by option(
+        "--no-cache",
+        help = "Disable caching, re-verify all contracts (this build has no cache yet, so every run re-verifies)",
+    ).flag(default = false)
 
     private val showTimings: Boolean by option("--timings", "-t", help = "Show timing information for each contract")
         .flag(default = false)
@@ -46,73 +57,83 @@ class VerifyCommand : CliktCommand(name = "verify") {
     private val problemsOnly: Boolean by option("--problems-only", "-p", help = "Only show problems (hide satisfied contracts)")
         .flag(default = false)
 
-    override fun run() = runBlocking {
-        val draftPath = draft ?: findDefaultFile("draft.md")
-        val contractsPath = contracts ?: findDefaultFile("contracts.yaml")
+    override fun run(): Unit = runBlocking {
+        val draftPath = draft ?: findDefaultFile("draft.md", "--draft")
+        val contractsPath = contracts ?: findDefaultFile("contracts.yaml", "--contracts")
 
-        val arbiter = Arbiter.withOllama(ollamaUrl, model)
+        val arbiter = try {
+            Arbiter.legacy(
+                draftPath,
+                contractsPath,
+                LlmConfig(model = model, baseUrl = ollamaUrl),
+                VerifyOptions(useCache = !noCache),
+            )
+        } catch (e: ArbiterException) {
+            fail(e)
+        }
 
         try {
-            // Check Ollama availability
-            if (!arbiter.isLlmAvailable()) {
-                echo("Error: Cannot connect to Ollama at $ollamaUrl", err = true)
-                echo("Make sure Ollama is running: ollama run $model", err = true)
-                throw RuntimeException("Ollama not available")
+            val health = arbiter.health()
+            if (!health.isReady) {
+                echo("Error: ${health.message ?: "The LLM backend is not ready"}", err = true)
+                if (!health.reachable) echo("Make sure Ollama is running: ollama serve", err = true)
+                else echo("Make sure the model is installed: ollama pull $model", err = true)
+                throw ProgramResult(EXIT_BACKEND)
             }
 
-            echo("Verifying ${draftPath.fileName} against ${contractsPath.fileName}...")
+            val chapter = arbiter.load(arbiter.chapters().single().id)
+            val contractSet = arbiter.contracts(chapter)
+            contractSet.warnings.forEach { echo(it.render(), err = true) }
+            if (contractSet.hasErrors) throw ProgramResult(EXIT_INPUT)
 
-            if (noCache) {
-                echo("(caching disabled)")
-                echo()
-                val startTime = System.currentTimeMillis()
-                val report = arbiter.verifyFromPaths(
-                    draftPath.toString(),
-                    contractsPath.toString()
-                )
-                val totalTime = System.currentTimeMillis() - startTime
+            echo("Verifying ${draftPath.fileName} against ${contractsPath.fileName}...", err = true)
 
-                val formatter = createFormatter(format, showTimings, emptyMap(), problemsOnly)
-                echo(formatter.format(report))
-
-                if (showTimings) {
-                    echo()
-                    echo("Total time: ${formatDuration(totalTime)}")
+            var report: ChapterVerificationReport? = null
+            var failure: ArbiterException? = null
+            arbiter.verify(chapter, contractSet).collect { event ->
+                when (event) {
+                    is VerificationEvent.ContractVerified -> {
+                        val r = event.result
+                        val cached = if (r.fromCache) " (cached)" else ""
+                        echo("[${event.index}/${event.total}] ${r.contract.path} ... ${r.status.name.lowercase()}$cached", err = true)
+                    }
+                    is VerificationEvent.Completed -> report = event.report
+                    is VerificationEvent.Failed -> {
+                        failure = event.error
+                        report = event.partialReport
+                    }
+                    else -> Unit
                 }
-            } else {
-                val report = arbiter.verifyFromPathsCached(
-                    draftPath.toString(),
-                    contractsPath.toString()
-                )
-                echo("(${report.cacheHits} cached, ${report.cacheMisses} verified)")
-                echo()
-
-                val formatter = createFormatter(format, showTimings, report.timings, problemsOnly)
-                echo(formatter.format(report.toStandardReport()))
             }
 
+            report?.let { echo(createFormatter(format, showTimings, problemsOnly).format(it)) }
+            failure?.let { fail(it) }
         } catch (e: ArbiterException) {
-            echo("Error: ${e.message}", err = true)
-            throw e
+            fail(e)
         } finally {
             arbiter.close()
         }
     }
 
-    private fun formatDuration(ms: Long): String = when {
-        ms < 1000 -> "${ms}ms"
-        ms < 60_000 -> "%.1fs".format(ms / 1000.0)
-        else -> "%dm %ds".format(ms / 60_000, (ms % 60_000) / 1000)
+    private fun fail(e: ArbiterException): Nothing {
+        echo("Error: ${e.message}", err = true)
+        throw ProgramResult(if (e.isBackendUnavailable) EXIT_BACKEND else EXIT_INPUT)
     }
 
-    private fun findDefaultFile(name: String): Path {
-        val current = Path.of(System.getProperty("user.dir"))
-        val file = current.resolve(name)
+    private fun findDefaultFile(name: String, flag: String): Path {
+        val file = Path.of(System.getProperty("user.dir")).resolve(name)
         if (!file.exists()) {
-            throw IllegalArgumentException(
-                "$name not found in current directory. Use --${name.substringBefore('.')} to specify path."
-            )
+            echo("Error: $name not found in the current directory. Use $flag to specify its path.", err = true)
+            throw ProgramResult(EXIT_INPUT)
         }
         return file
+    }
+
+    private companion object {
+        /** Usage, config or input error (plan §5). */
+        const val EXIT_INPUT = 2
+
+        /** Backend unreachable, auth failure, or model missing (plan §5). */
+        const val EXIT_BACKEND = 3
     }
 }

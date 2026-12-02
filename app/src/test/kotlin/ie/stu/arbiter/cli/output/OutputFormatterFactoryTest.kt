@@ -2,6 +2,7 @@ package ie.stu.arbiter.cli.output
 
 import kotlin.test.Test
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class OutputFormatterFactoryTest {
 
@@ -23,7 +24,7 @@ class OutputFormatterFactoryTest {
     fun `all OutputFormat values have corresponding formatter`() {
         // Ensure each enum value can create a formatter without throwing
         OutputFormat.entries.forEach { format ->
-            val formatter = createFormatter(format)
+            val formatter = createFormatter(format, showTimings = true, problemsOnly = true)
             assertIs<OutputFormatter>(formatter)
         }
     }
@@ -32,7 +33,7 @@ class OutputFormatterFactoryTest {
     fun `OutputFormat enum has expected values`() {
         val formats = OutputFormat.entries
 
-        assert(formats.contains(OutputFormat.TEXT))
-        assert(formats.contains(OutputFormat.JSON))
+        assertTrue(formats.contains(OutputFormat.TEXT))
+        assertTrue(formats.contains(OutputFormat.JSON))
     }
 }

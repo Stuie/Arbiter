@@ -4,6 +4,9 @@ import ie.stu.arbiter.model.Confidence
 import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractPath
+import ie.stu.arbiter.model.Evidence
+import ie.stu.arbiter.model.TextSpan
+import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.model.VerificationStatus
 import java.time.Instant
 import kotlin.test.Test
@@ -144,5 +147,24 @@ class VerificationCacheTest {
         val hash2 = computeHash("World")
 
         assertTrue(hash1 != hash2)
+    }
+
+    @Test
+    fun `fromResult keeps the first evidence quote of a v2 result`() {
+        val result = VerificationResult(
+            contract = sampleContract,
+            status = VerificationStatus.SATISFIED,
+            confidence = Confidence.HIGH,
+            evidence = listOf(
+                Evidence.located("Renick Val wiped the sweat", TextSpan(0, 26)),
+                Evidence.unverified("second quote"),
+            ),
+        )
+
+        val cached = CachedVerification.fromResult(result, sampleContract)
+
+        assertEquals("Renick Val wiped the sweat", cached.evidence)
+        assertEquals(computeHash("Renick Val wiped the sweat"), cached.evidenceHash)
+        assertEquals(computeHash(sampleContract.description), cached.contractHash)
     }
 }

@@ -2,13 +2,18 @@ package ie.stu.arbiter.verifier
 
 import ie.stu.arbiter.model.Confidence
 import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.model.Evidence
 import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.model.VerificationStatus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Parses LLM responses into VerificationResult objects.
+ * Phase 1 stand-in: parses replies to the v1 prompt (replaced by VER's structured-output parser).
+ *
+ * Changed from v1: a reply that cannot be parsed, or names an unknown status, becomes an
+ * [VerificationStatus.ERROR] result instead of a fake NOT_FOUND (finding F10). Evidence quotes are returned
+ * unverified; the verifier locates them.
  */
 object ResponseParser {
 
@@ -22,30 +27,23 @@ object ResponseParser {
      *
      * @param response The raw LLM response text
      * @param contract The contract being verified
-     * @return A VerificationResult, with fallback values if parsing fails
+     * @return the parsed result, or an ERROR result explaining why the reply was unusable
      */
     fun parse(response: String, contract: Contract): VerificationResult {
-        return try {
-            val jsonStr = extractJson(response)
-            val parsed = json.decodeFromString<LlmVerificationResponse>(jsonStr)
-
-            VerificationResult(
-                contract = contract,
-                status = parseStatus(parsed.status),
-                confidence = parseConfidence(parsed.confidence),
-                evidence = parsed.evidence?.takeIf { it.isNotBlank() && it != "null" },
-                note = parsed.note?.takeIf { it.isNotBlank() && it != "null" }
-            )
+        val parsed = try {
+            json.decodeFromString<LlmVerificationResponse>(extractJson(response))
         } catch (e: Exception) {
-            // Fallback for malformed responses
-            VerificationResult(
-                contract = contract,
-                status = VerificationStatus.NOT_FOUND,
-                confidence = Confidence.LOW,
-                evidence = null,
-                note = "Failed to parse LLM response: ${e.message}"
-            )
+            return VerificationResult.error(contract, "Could not parse the model's reply: ${e.message?.lineSequence()?.first()}")
         }
+        val status = parseStatus(parsed.status)
+            ?: return VerificationResult.error(contract, "The model's reply has an unknown status '${parsed.status}'")
+        return VerificationResult(
+            contract = contract,
+            status = status,
+            confidence = parseConfidence(parsed.confidence),
+            evidence = listOfNotNull(parsed.evidence?.takeIf { it.isNotBlank() && it != "null" }?.let(Evidence::unverified)),
+            note = parsed.note?.takeIf { it.isNotBlank() && it != "null" },
+        )
     }
 
     /**
@@ -71,27 +69,19 @@ object ResponseParser {
         return trimmed
     }
 
-    private fun parseStatus(status: String): VerificationStatus {
-        return try {
-            VerificationStatus.valueOf(status.uppercase().trim())
-        } catch (e: Exception) {
-            VerificationStatus.NOT_FOUND
-        }
+    private fun parseStatus(status: String): VerificationStatus? {
+        val parsed = VerificationStatus.entries.firstOrNull { it.name == status.uppercase().trim() }
+        return parsed?.takeIf { it != VerificationStatus.ERROR }
     }
 
-    private fun parseConfidence(confidence: String): Confidence {
-        return try {
-            Confidence.valueOf(confidence.uppercase().trim())
-        } catch (e: Exception) {
-            Confidence.LOW
-        }
-    }
+    private fun parseConfidence(confidence: String): Confidence =
+        Confidence.entries.firstOrNull { it.name == confidence.uppercase().trim() } ?: Confidence.LOW
 
     @Serializable
     private data class LlmVerificationResponse(
         val status: String,
-        val confidence: String,
+        val confidence: String = "low",
         val evidence: String? = null,
-        val note: String? = null
+        val note: String? = null,
     )
 }

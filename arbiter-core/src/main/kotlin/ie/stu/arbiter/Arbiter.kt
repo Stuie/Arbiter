@@ -1,174 +1,122 @@
 package ie.stu.arbiter
 
-import ie.stu.arbiter.cache.CacheManager
+import ie.stu.arbiter.contracts.ContractSet
+import ie.stu.arbiter.contracts.ContractSource
+import ie.stu.arbiter.contracts.ContractSources
+import ie.stu.arbiter.ingest.ChapterRef
+import ie.stu.arbiter.ingest.ManuscriptChapter
+import ie.stu.arbiter.ingest.ManuscriptSource
+import ie.stu.arbiter.ingest.ManuscriptSources
 import ie.stu.arbiter.llm.LlmClient
-import ie.stu.arbiter.llm.OllamaClient
-import ie.stu.arbiter.model.Chapter
-import ie.stu.arbiter.model.ChapterVerificationReport
-import ie.stu.arbiter.model.Contract
-import ie.stu.arbiter.model.VerificationResult
-import ie.stu.arbiter.parser.ContractParser
-import ie.stu.arbiter.verifier.CachedVerificationReport
-import ie.stu.arbiter.verifier.CachedVerifier
-import ie.stu.arbiter.verifier.Verifier
+import ie.stu.arbiter.llm.LlmClients
+import ie.stu.arbiter.llm.LlmDescriptor
+import ie.stu.arbiter.llm.LlmHealth
+import ie.stu.arbiter.project.ContractsConfig
+import ie.stu.arbiter.project.IngestConfig
+import ie.stu.arbiter.project.LlmConfig
+import ie.stu.arbiter.project.SourceConfig
+import ie.stu.arbiter.project.SourceType
+import ie.stu.arbiter.verifier.ChapterVerifier
+import ie.stu.arbiter.verifier.SimpleChapterVerifier
+import ie.stu.arbiter.verifier.VerificationEvent
+import ie.stu.arbiter.verifier.VerifyOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import java.nio.file.Path
-import kotlin.io.path.readText
 
 /**
- * Main entry point for the Arbiter library.
+ * Facade over a manuscript source, a contract source, an LLM client and a verifier: the API the CLI uses now and
+ * a GUI will use later (plan F13, F32).
  *
- * Provides suspend functions for verifying prose chapters against narrative contracts
- * using a local LLM backend.
+ * Phase 1 version: a thin wiring of the new interfaces with the legacy-mode factory [legacy]. The INT workstream
+ * rebuilds this facade in Phase 3 (project loading, lint, watch, doctor).
  *
- * @param llmClient The LLM client to use for verification
- * @param config Optional configuration settings
+ * @property manuscript where chapters come from.
+ * @property contractSource where contracts come from.
+ * @property defaultOptions options used when [verify] is called without any.
  */
 class Arbiter(
-    private val llmClient: LlmClient,
-    private val config: ArbiterConfig = ArbiterConfig()
+    val manuscript: ManuscriptSource,
+    val contractSource: ContractSource,
+    private val llm: LlmClient,
+    private val verifier: ChapterVerifier = SimpleChapterVerifier(llm),
+    val defaultOptions: VerifyOptions = VerifyOptions(),
 ) {
-    private val verifier = Verifier(llmClient)
-    private val cachedVerifier = CachedVerifier(llmClient, CacheManager())
+    /** The backend and model in use. */
+    val llmDescriptor: LlmDescriptor get() = llm.descriptor
+
+    /** The manuscript's chapters in reading order (blocking I/O). */
+    fun chapters(): List<ChapterRef> = manuscript.chapters()
+
+    /** Loads one chapter (blocking I/O). */
+    fun load(chapterId: String): ManuscriptChapter = manuscript.load(chapterId)
+
+    /** The contracts for [chapter] (blocking I/O). */
+    fun contracts(chapter: ManuscriptChapter): ContractSet = contractSource.contractsFor(chapter)
+
+    /** Verifies an already loaded chapter against [contracts]. */
+    fun verify(
+        chapter: ManuscriptChapter,
+        contracts: ContractSet,
+        options: VerifyOptions = defaultOptions,
+    ): Flow<VerificationEvent> = verifier.verify(chapter, contracts, options)
 
     /**
-     * Verify a single contract against the prose content.
-     *
-     * @param prose The prose text to analyze
-     * @param contract The contract to verify
-     * @return The verification result
+     * Loads and verifies the chapters [chapterIds] (all chapters when null), one after another, emitting each
+     * chapter's events. Stops after the first [VerificationEvent.Failed] (the backend is unusable).
      */
-    suspend fun verifyContract(prose: String, contract: Contract): VerificationResult {
-        return verifier.verifyContract(prose, contract)
-    }
-
-    /**
-     * Verify all contracts for a chapter, streaming results as they complete.
-     *
-     * @param chapter The chapter to verify
-     * @return A Flow of VerificationResults
-     */
-    fun verifyChapter(chapter: Chapter): Flow<VerificationResult> {
-        return verifier.verifyChapter(chapter)
-    }
-
-    /**
-     * Verify all contracts for a chapter and return a complete report.
-     *
-     * @param chapter The chapter to verify
-     * @return A complete ChapterVerificationReport
-     */
-    suspend fun verifyChapterComplete(chapter: Chapter): ChapterVerificationReport {
-        return verifier.verifyChapterComplete(chapter)
-    }
-
-    /**
-     * Parse a YAML contracts file and return the list of contracts.
-     *
-     * @param yamlContent The raw YAML content
-     * @return A list of Contract objects
-     */
-    fun parseContracts(yamlContent: String): List<Contract> {
-        return ContractParser.parse(yamlContent)
-    }
-
-    /**
-     * Load and verify a chapter from file paths (no caching).
-     *
-     * @param draftPath Path to the draft.md file
-     * @param contractsPath Path to the contracts.yaml file
-     * @return A complete ChapterVerificationReport
-     */
-    suspend fun verifyFromPaths(draftPath: String, contractsPath: String): ChapterVerificationReport {
-        val prose = readFile(draftPath)
-        val contractsYaml = readFile(contractsPath)
-        val contracts = parseContracts(contractsYaml)
-
-        val chapter = Chapter(
-            draftPath = draftPath,
-            contractsPath = contractsPath,
-            content = prose,
-            contracts = contracts
-        )
-
-        return verifyChapterComplete(chapter)
-    }
-
-    /**
-     * Load and verify a chapter from file paths, using cached results where valid.
-     *
-     * This is the recommended method for incremental verification during writing.
-     * Only contracts whose evidence no longer exists in the prose, or whose
-     * contract description has changed, will be re-verified.
-     *
-     * @param draftPath Path to the draft.md file
-     * @param contractsPath Path to the contracts.yaml file
-     * @return A CachedVerificationReport with cache statistics
-     */
-    suspend fun verifyFromPathsCached(draftPath: String, contractsPath: String): CachedVerificationReport {
-        val prose = readFile(draftPath)
-        val contractsYaml = readFile(contractsPath)
-        val contracts = parseContracts(contractsYaml)
-
-        val chapter = Chapter(
-            draftPath = draftPath,
-            contractsPath = contractsPath,
-            content = prose,
-            contracts = contracts
-        )
-
-        return cachedVerifier.verifyChapterComplete(chapter, contractsPath)
-    }
-
-    /**
-     * Check if the LLM backend is available.
-     *
-     * @return true if the LLM is reachable, false otherwise
-     */
-    suspend fun isLlmAvailable(): Boolean {
-        return llmClient.isAvailable()
-    }
-
-    /**
-     * Close resources held by the Arbiter instance.
-     */
-    suspend fun close() {
-        llmClient.close()
-    }
-
-    private fun readFile(path: String): String {
-        return try {
-            Path.of(path).readText()
-        } catch (e: Exception) {
-            throw FileReadException(path, e)
+    fun verify(chapterIds: List<String>? = null, options: VerifyOptions = defaultOptions): Flow<VerificationEvent> =
+        flow {
+            val ids = chapterIds ?: withContext(Dispatchers.IO) { chapters() }.map { it.id }
+            for (id in ids) {
+                val chapter = withContext(Dispatchers.IO) { load(id) }
+                val contracts = withContext(Dispatchers.IO) { contracts(chapter) }
+                var failed = false
+                verifier.verify(chapter, contracts, options).collect { event ->
+                    emit(event)
+                    if (event is VerificationEvent.Failed) failed = true
+                }
+                if (failed) return@flow
+            }
         }
+
+    /** Checks the LLM backend (never throws for backend problems). */
+    suspend fun health(): LlmHealth = llm.health()
+
+    /** Releases the LLM client. */
+    suspend fun close() {
+        llm.close()
     }
 
     companion object {
         /**
-         * Create an Arbiter instance with default Ollama configuration.
+         * Legacy mode (no `arbiter.yaml`): one draft file verified against one YAML contracts file.
          *
-         * @param baseUrl The Ollama base URL (default: http://127.0.0.1:11434)
-         * @param model The model to use (default: gpt-oss:20b)
-         * @return A configured Arbiter instance
+         * @param draft the chapter file (`draft.md`).
+         * @param contracts the contracts file (`contracts.yaml`).
+         * @param llmConfig backend settings (defaults: local Ollama, `gpt-oss:20b`).
+         * @param options default verification options.
+         * @throws ConfigException if the backend is unsupported.
          */
-        fun withOllama(
-            baseUrl: String = "http://127.0.0.1:11434",
-            model: String = "gpt-oss:20b"
+        fun legacy(
+            draft: Path,
+            contracts: Path,
+            llmConfig: LlmConfig = LlmConfig(),
+            options: VerifyOptions = VerifyOptions(),
         ): Arbiter {
-            val client = OllamaClient(baseUrl = baseUrl, model = model)
-            return Arbiter(client)
+            val draftPath = draft.toAbsolutePath().normalize()
+            val contractsPath = contracts.toAbsolutePath().normalize()
+            val projectDir = contractsPath.parent ?: draftPath.parent
+            val manuscript = ManuscriptSources.create(
+                SourceConfig(type = SourceType.FILE, path = draftPath.toString()),
+                IngestConfig(),
+                projectDir,
+            )
+            val contractSource = ContractSources.create(ContractsConfig(), projectDir, legacyFile = contractsPath)
+            val llm = LlmClients.create(llmConfig)
+            return Arbiter(manuscript, contractSource, llm, SimpleChapterVerifier(llm), options)
         }
     }
 }
-
-/**
- * Configuration for the Arbiter instance.
- *
- * @param maxConcurrentVerifications Maximum number of concurrent LLM requests (for future use)
- * @param timeoutMillis Timeout for LLM requests in milliseconds
- */
-data class ArbiterConfig(
-    val maxConcurrentVerifications: Int = 3,
-    val timeoutMillis: Long = 120_000
-)
