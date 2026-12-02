@@ -8,7 +8,7 @@ Arbiter reads a manuscript (a Neo library, a folder of chapter folders, one Mark
 
 Arbiter is not authoritative. It flags confidence and shows evidence; the author decides.
 
-Writers' documentation: [README.md](README.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Design decisions: [docs/decisions/](docs/decisions/README.md). The v2 plan and findings (F01–F39): [docs/plan/IMPROVEMENT_PLAN.md](docs/plan/IMPROVEMENT_PLAN.md).
+Writers' documentation: [README.md](README.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Design decisions: [docs/decisions/](docs/decisions/README.md). The v2 plan and findings (F01–F41): [docs/plan/IMPROVEMENT_PLAN.md](docs/plan/IMPROVEMENT_PLAN.md). Live evaluation results: [docs/eval/RESULTS.md](docs/eval/RESULTS.md).
 
 ## Ground rules
 
@@ -89,7 +89,7 @@ docs/                              USER_GUIDE.md, decisions/, plan/
 
 ## Model backends
 
-- Default: Ollama at `http://127.0.0.1:11434`, model **`gpt-oss:20b`**, `POST /api/chat` with a JSON-schema `format`, temperature 0, seed 42. The context window is sized per request, and reasoning effort is set per contract tier (decisions 0004, 0400–0407).
+- Default: Ollama at `http://127.0.0.1:11434`, model **`gpt-oss:20b`**, `POST /api/chat` with a JSON-schema `format`, temperature 1.0, seed 42 (temperature 0 makes gpt-oss's reasoning loop; decision 0909). The context window is sized per request, and reasoning effort is set per contract tier (decisions 0004, 0400–0407).
 - `openai-compatible` (`/v1/chat/completions`; OpenAI, LM Studio, llama.cpp, vLLM, OpenRouter) and `anthropic` (Messages API, default `claude-opus-5-5`) are opt-in through `llm.backend` (decisions 0408–0410).
 - Check that Ollama is up: `curl http://127.0.0.1:11434/api/tags`, or `arbiter doctor`.
 

@@ -27,3 +27,5 @@ Phase 1 workstreams worked against stand-ins for code owned by other workstreams
 ## Consequences
 - No code path can silently fall back to Phase 1 behaviour.
 - CLI should remove `Arbiter.legacy` once nothing calls it.
+
+Update (2026-12-01): the rebuilt CLI removed `Arbiter.legacy`; legacy draft-and-contracts runs go through `ProjectLoader.legacy` and `Arbiter.open`.

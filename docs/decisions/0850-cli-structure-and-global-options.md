@@ -17,7 +17,7 @@ Plan §5 replaces the single `verify` command with eight commands that share opt
   - `--draft` and `--contracts` must be given together and cannot be combined with `--config`. Together they give `ProjectLoader.legacy`.
   - Otherwise `--config` (a file, or a folder holding `arbiter.yaml`) gives `loadConfig`.
   - Otherwise `ProjectLoader.load(workingDir)` applies (decision 0802).
-  - Every project-based command prints `Project: …` and the project's warnings to stderr.
+  - Every command that loads a project (`verify`, `watch`, `chapters`, `show`, `contracts`) prints `Project: …` and the project's warnings to stderr. `doctor` reports the project as one of its checks, `init` writes one, and `eval` loads one project per case, so they do not announce one.
 - **Contract lint** (`Arbiter.lint()`) is printed before `verify` and `watch` start, on stderr:
   - ERROR always, even with `--quiet`;
   - WARNING unless `--quiet`;

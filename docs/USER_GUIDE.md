@@ -330,7 +330,7 @@ With `contracts.outline_cards: true` (the default), the cards on Neo's outline b
 - `outline.chapter`: the chapter's card, checked against the whole chapter;
 - `outline.<section id>`: a section's card, checked against that section only.
 
-Cards are terse, so they are exempt from the "too short" note. A contract file can override a card by using the same path.
+Cards are terse, so they are exempt from the "too short" note. A contract file can replace the chapter's card with its own wording by using the path `outline.chapter` (an `outline:` category with a `chapter:` key); `arbiter --verbose contracts` then shows a note that the card was overridden. Section cards cannot be overridden this way, because contract keys turn the dashes in section ids into `_`. To stop using cards altogether, set `contracts.outline_cards: false`.
 
 ### Checking what Arbiter understood
 
@@ -346,7 +346,7 @@ Chapter: Down the Rabbit-Hole [id: ch-mi3k9w1b-q4zt]
   15 contracts
 ```
 
-Add `--verbose` (before the command: `arbiter --verbose contracts`) to see informational notes too, such as contracts of fewer than 3 or more than 60 words, and empty categories.
+Add `--verbose` (before the command: `arbiter --verbose contracts`) to see informational notes too, such as contracts of fewer than 3 or more than 60 words, and empty categories in YAML files.
 
 ---
 
@@ -481,7 +481,10 @@ Confidence is the model's own (high, medium or low), and Arbiter lowers it when 
 The model must quote the chapter to support each verdict. Arbiter then looks for each quote in your text, allowing for curly versus straight quotes, dashes, line breaks and small slips:
 - `Evidence: "…"` is a quote found in the chapter.
 - `Evidence (not found in the text): "…"` is a quote Arbiter could not find. The model may have paraphrased or invented it, so check the verdict yourself.
-- A satisfied verdict with no quote, or with no quote that could be found, has its confidence lowered to low, with a note saying why.
+- A quote that joins two passages with "..." counts as found when each part is found, in order.
+- A satisfied, partial or violated verdict with no quote, or with no quote that could be found, has its confidence lowered to low, with a note saying why.
+- A *violated* verdict on a contract other than `must_not` must quote what goes against it. Without a quote found in the text it is reported as *not found*, with low confidence and a note: models often call an event that simply does not happen "contradicted".
+- "Quotes" that are only the contract's own wording, or bits of the model's reply format, are left out, with a note saying how many.
 
 ### Output options
 
@@ -655,6 +658,8 @@ arbiter verify --reasoning high
 
 Switching `--backend` forgets the configured model, URL and key variable, which belong to the other backend, so that backend's defaults apply.
 
+A different backend or model never reuses cached results. Reasoning effort and `--strategy` are not part of the cache key, though: on unchanged text, `arbiter verify --reasoning high` returns the cached verdicts without calling the model. Add `--no-cache` when you change only those and want fresh verdicts.
+
 ### Reasoning, speed and context
 
 - **Reasoning effort** (`llm.reasoning`): `auto` (the default) uses low effort for the factual categories (*must establish*, *must occur*, *state after*, outline cards) and medium for *must achieve* and *must not*. Choose `low`, `medium` or `high` to use one level for everything, or `off` to send no setting at all.
@@ -691,7 +696,7 @@ llm:
   model: gpt-oss:20b        # default for ollama and anthropic; required for openai-compatible
   base_url: http://127.0.0.1:11434
   api_key_env: MY_KEY_VAR   # the NAME of the variable holding the key
-  temperature: 0            # leave out or null to use the model's default
+  temperature: 1.0          # default; leave out to keep it, or null to use the model's default
   seed: 42                  # for repeatable answers where the backend supports it
   context_tokens: auto      # or a number
   timeout_seconds: 300
@@ -740,7 +745,7 @@ Start with `arbiter doctor`. It checks everything and says what to do. Add `--de
 | Message | What to do |
 |---|---|
 | `No arbiter.yaml found in … or any folder above it` | Run the command inside the project folder, give `--config`, or create a project with `arbiter init`. |
-| `Cannot reach Ollama at http://127.0.0.1:11434. Is it running?` | Start Ollama (open the app, or run `ollama serve`). If it runs on another computer, set `llm.base_url`. |
+| `Cannot reach Ollama at http://127.0.0.1:11434: Connection refused … Is it running?` | Start Ollama (open the app, or run `ollama serve`). If it runs on another computer, set `llm.base_url`. |
 | `Model 'gpt-oss:20b' is not installed … Install it with ollama pull gpt-oss:20b` | Run that command, or choose an installed model (`ollama list`). |
 | `The anthropic backend needs an API key, but the environment variable ANTHROPIC_API_KEY is not set` (or another backend or variable) | Set the variable in the same terminal before running Arbiter; see [Backends](#backends). |
 | `No chapter matches '…'` | Run `arbiter chapters` to see the ids, numbers and titles. |
@@ -749,8 +754,8 @@ Start with `arbiter doctor`. It checks everything and says what to do. Add `--de
 | `Declares no chapter, so its N contracts apply to no chapter` | Add a `chapter:` line to that file. Until then no chapter is checked. |
 | `… is a screenplay; Arbiter verifies prose books only` | Choose a prose book with `--book`. |
 | `N words before the first chapter heading are not part of any chapter` | Text before the first heading is not checked. Add a heading, change `split`, or ignore it if it is front matter. |
-| A contract is *not found* although the text is there | Check that the text really reaches the model: `arbiter show N`. Neo placeholders and text removed by your ingest rules are not seen. Make the contract more concrete, or try `--strategy single` or `--reasoning high`. |
-| Many `Evidence (not found in the text)` lines | The model is paraphrasing. A larger model or `--reasoning high` usually helps. |
+| A contract is *not found* although the text is there | Check that the text really reaches the model: `arbiter show N`. Neo placeholders and text removed by your ingest rules are not seen. Make the contract more concrete, or try `--strategy single --no-cache` or `--reasoning high --no-cache` (without `--no-cache`, unchanged text returns the cached verdict). |
+| Many `Evidence (not found in the text)` lines | The model is paraphrasing. A larger model or `--reasoning high --no-cache` usually helps. |
 | The run is slow | The first request loads the model, which can take a minute. Later runs reuse the cache. `--timings` shows where the time goes. |
 | A chapter is too long for the model's context window | Use a model with a larger context, or split the chapter. |
 | `Error: Arbiter stopped unexpectedly` | A bug. Rerun with `--debug` and report the output. |

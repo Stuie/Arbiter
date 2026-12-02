@@ -43,7 +43,7 @@ What this makes easier or harder; what to revisit.
 ## Index
 
 <!-- Rebuilt by the CLI/docs workstream from each record's title, workstream and status line. -->
-80 records.
+94 records.
 
 | # | Title | Workstream | Status |
 |---|-------|------------|--------|
@@ -127,3 +127,17 @@ What this makes easier or harder; what to revisit.
 | [0857](0857-eval-command.md) | The `arbiter eval` command | CLI | Proposed |
 | [0858](0858-doctor-without-a-project.md) | `doctor` without a usable project | CLI | Proposed |
 | [0859](0859-inspection-commands.md) | `chapters`, `show` and `contracts` | CLI | Proposed |
+| [0900](0900-folder-contracts-share-the-chapters-root.md) | Folder contracts use the same chapters root as the folder source | FIX | Proposed |
+| [0901](0901-watch-routing-remembers-what-it-routed.md) | Watch routing compares against what it last routed, not the last scan | FIX | Proposed |
+| [0902](0902-docx-titles-and-empty-headings.md) | Chapter titles are cleaned like the text, and empty headings start no chapter | FIX | Proposed |
+| [0903](0903-replace-rules-validated-at-load.md) | A replace rule's replacement is checked when the project loads | FIX | Proposed |
+| [0904](0904-config-parse-messages.md) | Unknown keys inside a section, and a byte-order mark | FIX | Proposed |
+| [0905](0905-outline-card-override-is-info.md) | A contract file overriding an outline card is a note, not an error | FIX | Proposed |
+| [0906](0906-openai-adaptations-remembered-on-success.md) | OpenAI-compatible adaptations: only for unsupported fields, kept only after success | FIX | Proposed |
+| [0907](0907-no-command-exits-2.md) | `arbiter` with no command exits 2 | FIX | Proposed |
+| [0908](0908-verify-json-on-early-stop.md) | `verify --format json` always prints one JSON document | FIX | Proposed |
+| [0909](0909-default-temperature-1.md) | Default temperature 1.0 | FIX | Proposed |
+| [0910](0910-truncation-retry-and-batch-split.md) | A cut-off reply is retried with a new seed, then split into single calls | FIX | Proposed |
+| [0911](0911-evidence-rules-after-first-eval.md) | Unquoted contradictions, ellipsis-joined quotes and quotes that are not from the text | FIX | Proposed |
+| [0912](0912-prompt-v2-1.md) | Prompt v2.1 | FIX | Proposed |
+| [0913](0913-two-eval-expectations-widened.md) | Two eval expectations widened to accept partial | FIX | Proposed |

@@ -21,3 +21,5 @@ Default backend settings:
 
 ## Consequences
 Results are reproducible on one machine. A larger context window uses more VRAM; the LLM workstream measures how much.
+
+Update (2026-12-01): the default temperature is now 1.0; see decision 0909. Temperature 0 made gpt-oss's reasoning loop until its output budget ran out.
