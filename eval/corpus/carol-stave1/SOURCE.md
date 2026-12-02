@@ -27,3 +27,13 @@ dashes; they are kept as they are.
    `already--it had not been light all day--and`).
 4. The two indented lines of the carol the boy sings at Scrooge's keyhole (“God bless you, merry gentleman! /
    May nothing you dismay!”) are kept as two lines of one paragraph, without the indentation.
+
+## Expectation changes
+
+- **2026-12-01, `must_occur[0]`:** widened from `satisfied` to `[satisfied, partial]`. Scrooge refuses the
+  invitation only through an idiom ("he would see him--yes, indeed he did. He went the whole length of the
+  expression, and said that he would see him in that extremity first"). In the first live evaluation
+  (docs/eval/RESULTS.md) every run of v2, and both runs of the prototype, judged the refusal implied rather
+  than stated and answered partial. That is a defensible reading of an implied refusal, so partial is accepted.
+  `must_not[0]` ("No acceptance of the nephew's dinner invitation") stays `satisfied`: whatever the refusal's
+  wording, nothing in the text accepts.

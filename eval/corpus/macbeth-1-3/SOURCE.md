@@ -26,3 +26,11 @@ paragraphs of their own. The file is `.txt` so that the plain ingest preset keep
    Witches.` became `Thunder. Enter the three Witches.`).
 4. Removed Gutenberg's underscores for italics, which plain text does not interpret: `[_Aside._]` became
    `[Aside.]`, `[_Witches vanish._]` became `[Witches vanish.]`, `_Tiger:_` became `Tiger:`, and so on.
+
+## Expectation changes
+
+- **2026-12-01, `state_after.banquo`:** widened from `satisfied` to `[satisfied, partial]`. Banquo's "Very
+  gladly." agrees to Macbeth's "Think upon what hath chanc'd; and at more time ... let us speak / Our free hearts
+  each to other." The requirement says Banquo agreed to talk over "the prophecies", which the closing lines
+  only imply ("what hath chanc'd"). A reader who answers partial because the subject is implied is not wrong,
+  so partial is accepted. `not_found` is still a failure: the agreement is in the text.

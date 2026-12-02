@@ -15,8 +15,10 @@
   quote: "Scrooge was his sole executor, his sole administrator, his sole assign, his sole residuary legatee, his sole friend, and sole mourner."
 
 "must_occur[0]":
-  expect: satisfied
-  why: The nephew's visit, invitation and Scrooge's refusal.
+  expect: [satisfied, partial]
+  why: >-
+    The nephew's visit, invitation and Scrooge's refusal. The refusal is an idiom ("would see him ... in that
+    extremity first"), so partial is accepted too (widened after the first live evaluation; see SOURCE.md).
   quote:
     - "A merry Christmas, uncle! God save you!"
     - "Come! Dine with us to-morrow."

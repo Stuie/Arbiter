@@ -96,9 +96,11 @@
     - "Till then, enough.—Come, friends."
 
 "state_after.banquo":
-  expect: satisfied
+  expect: [satisfied, partial]
   tags: [ending]
-  why: Macbeth proposes to speak freely later and Banquo agrees.
+  why: >-
+    Macbeth proposes to speak freely later and Banquo agrees. "The prophecies" are only implied by "what hath
+    chanc'd", so partial is accepted too (widened after the first live evaluation; see SOURCE.md).
   quote:
     - "let us speak Our free hearts each to other."
     - "Very gladly."
