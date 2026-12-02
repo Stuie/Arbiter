@@ -26,23 +26,30 @@ enum class VerificationStatus {
      * section does not exist, etc. Never disguised as [NOT_FOUND] (plan finding F10).
      * [VerificationResult.error] explains why.
      */
-    ERROR;
+    ERROR,
+
+    /**
+     * Not checked: the chapter has no prose yet, so there is nothing to judge (decision 0915). No model is asked.
+     * Not a problem: it never triggers `fail_on`, and it is never cached.
+     */
+    SKIPPED;
 
     /**
      * Severity for sorting and thresholds (higher is worse):
-     * ERROR 4, VIOLATED 3, NOT_FOUND 2, PARTIAL 1, SATISFIED 0.
+     * ERROR 5, VIOLATED 4, NOT_FOUND 3, PARTIAL 2, SKIPPED 1, SATISFIED 0.
      */
     val severity: Int
         get() = when (this) {
-            ERROR -> 4
-            VIOLATED -> 3
-            NOT_FOUND -> 2
-            PARTIAL -> 1
+            ERROR -> 5
+            VIOLATED -> 4
+            NOT_FOUND -> 3
+            PARTIAL -> 2
+            SKIPPED -> 1
             SATISFIED -> 0
         }
 
-    /** True for every status except [SATISFIED]. */
-    val isProblem: Boolean get() = this != SATISFIED
+    /** True for the statuses that need the author's attention: everything except [SATISFIED] and [SKIPPED]. */
+    val isProblem: Boolean get() = this != SATISFIED && this != SKIPPED
 }
 
 /** How sure the model (or Arbiter, after evidence checks) is of a verdict. */
@@ -93,7 +100,8 @@ data class Evidence(
  *
  * @property contract the contract that was verified.
  * @property status the verdict.
- * @property confidence how sure the verdict is; [Confidence.LOW] for [VerificationStatus.ERROR].
+ * @property confidence how sure the verdict is; [Confidence.LOW] for [VerificationStatus.ERROR] and
+ *   [VerificationStatus.SKIPPED], which carry no verdict.
  * @property evidence quotes supporting the verdict, in the order the model gave them (possibly empty).
  *   Replaces the v1 single `evidence: String?`.
  * @property note optional short clarification from the model or from Arbiter (e.g. "quote not found in text").
@@ -124,5 +132,17 @@ data class VerificationResult(
                 durationMs = durationMs,
                 error = message,
             )
+
+        /** A [VerificationStatus.SKIPPED] result for a chapter with no prose yet (decision 0915). */
+        fun skipped(contract: Contract, note: String = SKIPPED_NOTE): VerificationResult =
+            VerificationResult(
+                contract = contract,
+                status = VerificationStatus.SKIPPED,
+                confidence = Confidence.LOW,
+                note = note,
+            )
+
+        /** The note on a [skipped] result. */
+        const val SKIPPED_NOTE: String = "Not checked: the chapter has no text yet."
     }
 }

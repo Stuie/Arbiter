@@ -262,11 +262,11 @@ enum class FailOn {
     @SerialName("never")
     NEVER,
 
-    /** Fail on VIOLATED or ERROR (severity >= 3). */
+    /** Fail on VIOLATED or ERROR. */
     @SerialName("violated")
     VIOLATED,
 
-    /** Fail on anything not SATISFIED, including ERROR (default). */
+    /** Fail on anything not SATISFIED, including ERROR (default); SKIPPED never fails. */
     @SerialName("problems")
     PROBLEMS;
 

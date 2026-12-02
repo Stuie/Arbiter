@@ -63,6 +63,42 @@ class DefaultChapterVerifierTest {
     private fun batches(events: List<VerificationEvent>) =
         events.filterIsInstance<VerificationEvent.BatchStarted>().map { b -> b.contracts.map { it.value } }
 
+    // ------------------------------------------------------------------ unwritten chapters (decision 0915)
+
+    @Test
+    fun `a chapter with no text skips every contract without asking the model`() = runTest {
+        val llm = FakeLlmClient().respondWith(Replies.answering(::satisfiedEverything))
+        val empty = TestChapters.chapter(text = "", warnings = listOf("Chapter 'Chapter 4' has no prose yet"))
+        val events = run(llm, contract("must_occur[0]"), contract("must_not[0]"), contract("outline.chapter"), ch = empty)
+
+        assertEquals(0, llm.requestCount)
+        assertEquals(listOf("Started", "ContractVerified", "ContractVerified", "ContractVerified", "Completed"), names(events))
+        val report = completed(events)
+        assertEquals(listOf(VerificationStatus.SKIPPED), report.results.map { it.status }.distinct())
+        assertEquals(3, report.summary.skipped)
+        assertEquals(0, report.summary.problems)
+        assertEquals(0, report.stats.cacheMisses)
+        assertEquals(0, report.stats.llmCalls)
+        assertTrue(report.results.all { it.note == ie.stu.arbiter.model.VerificationResult.SKIPPED_NOTE && it.evidence.isEmpty() })
+        assertTrue("Chapter 'Chapter 4' has no prose yet" in report.warnings)
+    }
+
+    @Test
+    fun `whitespace alone counts as no text`() = runTest {
+        val llm = FakeLlmClient().respondWith(Replies.answering(::satisfiedEverything))
+        val report = completed(run(llm, contract("must_occur[0]"), ch = TestChapters.chapter(text = "  \n\n ")))
+        assertEquals(0, llm.requestCount)
+        assertEquals(VerificationStatus.SKIPPED, report.results.single().status)
+    }
+
+    @Test
+    fun `skipped is not a problem for any fail-on threshold`() {
+        assertTrue(!VerificationStatus.SKIPPED.isProblem)
+        ie.stu.arbiter.project.FailOn.entries.forEach { assertTrue(!it.isTriggeredBy(VerificationStatus.SKIPPED), "$it") }
+        assertTrue(VerificationStatus.SKIPPED.severity < VerificationStatus.PARTIAL.severity)
+        assertTrue(VerificationStatus.SKIPPED.severity > VerificationStatus.SATISFIED.severity)
+    }
+
     // ------------------------------------------------------------------ batching and tiering
 
     @Test

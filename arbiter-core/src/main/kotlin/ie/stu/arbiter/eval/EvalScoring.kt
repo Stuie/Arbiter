@@ -253,7 +253,7 @@ internal object EvalScoring {
     fun needsEvidence(result: VerificationResult): Boolean = when (result.status) {
         VerificationStatus.SATISFIED -> result.contract.category != ContractCategory.MUST_NOT
         VerificationStatus.PARTIAL, VerificationStatus.VIOLATED -> true
-        VerificationStatus.NOT_FOUND, VerificationStatus.ERROR -> false
+        VerificationStatus.NOT_FOUND, VerificationStatus.ERROR, VerificationStatus.SKIPPED -> false
     }
 
     private fun rate(part: Int, whole: Int): Double? = if (whole == 0) null else part.toDouble() / whole

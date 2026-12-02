@@ -186,7 +186,7 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
         fun needsQuote(category: ContractCategory, status: VerificationStatus): Boolean = when (status) {
             VerificationStatus.SATISFIED -> category != ContractCategory.MUST_NOT
             VerificationStatus.PARTIAL, VerificationStatus.VIOLATED -> true
-            VerificationStatus.NOT_FOUND, VerificationStatus.ERROR -> false
+            VerificationStatus.NOT_FOUND, VerificationStatus.ERROR, VerificationStatus.SKIPPED -> false
         }
     }
 }

@@ -91,6 +91,20 @@ class CachingVerifierTest {
         completed(events).results.associate { it.contract.path.value to it.fromCache }
 
     @Test
+    fun `an unwritten chapter caches nothing, and its contracts are checked once it has text`() = runTest {
+        val store = JsonDirectoryCacheStore(tmp)
+        val idle = satisfiedModel()
+        val skipped = completed(runOnce(idle, store, ch = TestChapters.chapter(text = "")))
+        assertEquals(0, idle.requestCount)
+        assertTrue(skipped.results.all { it.status == VerificationStatus.SKIPPED && !it.fromCache })
+
+        val llm = satisfiedModel()
+        val written = completed(runOnce(llm, store))
+        assertTrue(llm.requestCount > 0)
+        assertTrue(written.results.none { it.fromCache || it.status == VerificationStatus.SKIPPED })
+    }
+
+    @Test
     fun `an unchanged chapter is answered entirely from the cache, before any call`() = runTest {
         val store = JsonDirectoryCacheStore(tmp)
         runOnce(satisfiedModel(), store)

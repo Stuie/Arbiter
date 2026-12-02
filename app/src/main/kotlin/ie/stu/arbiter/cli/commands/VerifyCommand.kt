@@ -23,7 +23,6 @@ import ie.stu.arbiter.cli.output.ProgressPrinter
 import ie.stu.arbiter.cli.output.TextFormatter
 import ie.stu.arbiter.cli.output.VerifyRun
 import ie.stu.arbiter.contracts.ContractWarning
-import ie.stu.arbiter.contracts.Severity
 import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.project.FailOn
 import ie.stu.arbiter.project.Project
@@ -118,7 +117,7 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
             preflight(arbiter) { message -> stoppedJson(ExitCodes.BACKEND, message, "BackendUnavailable", backendUnavailable = true) }
                 ?.let { return it }
 
-            val progress = ProgressPrinter(console)
+            val progress = ProgressPrinter(console, chapters = selected.size)
             val collector = OutcomeCollector()
             val ids = if (chapters.isEmpty()) null else selected.map { it.id }
             arbiter.verify(ids, allowContractErrors = allowContractErrors).collect { event ->
@@ -135,7 +134,7 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
             )
             when (report.format) {
                 OutputFormat.JSON -> console.raw(JsonOutput.verifyRun(outcome))
-                OutputFormat.TEXT -> console.out(TextFormatter(report.timings, report.problemsOnly).format(outcome))
+                OutputFormat.TEXT -> console.out(textFormatter().format(outcome))
             }
             if (outcome.exitCode == ExitCodes.INPUT && outcome.failures.isEmpty()) {
                 console.error("Some contract files have errors (listed above), so their contracts were not checked.", "Fix them, or run with --allow-contract-errors.")
@@ -146,11 +145,5 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
         }
     }
 
-    /** Prints contract-file problems not tied to one chapter on stderr (INFO only with `--verbose`). */
-    private fun printLint(lint: List<ContractWarning>) {
-        val shown = lint.filter { it.severity != Severity.INFO || console.verbose }
-        if (shown.isEmpty()) return
-        shown.filter { it.severity == Severity.ERROR }.forEach { console.always(it.render()) }
-        shown.filter { it.severity != Severity.ERROR }.forEach { console.note(it.render()) }
-    }
+    private fun textFormatter() = TextFormatter(console.style, console.verbose, report.timings, report.problemsOnly)
 }

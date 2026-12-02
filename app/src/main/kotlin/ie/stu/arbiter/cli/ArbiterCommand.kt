@@ -96,8 +96,19 @@ abstract class ArbiterCommand(name: String, protected val env: CliEnvironment) :
 
     /** Prints where the project came from and how it was resolved (stderr). */
     protected fun announce(project: Project) {
-        console.note("Project: ${project.description}")
+        console.note(console.style.dim("Project: ${project.description}"))
         project.warnings.forEach { console.warn(it) }
+    }
+
+    /**
+     * Prints contract-file problems on stderr: errors always (in red), warnings unless quiet (in yellow), and
+     * informational notes only with `--verbose`.
+     */
+    protected fun printLint(lint: List<ie.stu.arbiter.contracts.ContractWarning>) {
+        val style = console.style
+        lint.filter { it.severity == ie.stu.arbiter.contracts.Severity.ERROR }.forEach { console.always(style.fail(it.render())) }
+        lint.filter { it.severity == ie.stu.arbiter.contracts.Severity.WARNING }.forEach { console.note(style.warn(it.render())) }
+        if (console.verbose) lint.filter { it.severity == ie.stu.arbiter.contracts.Severity.INFO }.forEach { console.note(style.dim(it.render())) }
     }
 
     /** Opens [project] with the environment's model factory. */

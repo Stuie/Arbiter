@@ -71,7 +71,7 @@ internal object FacadeFixtures {
                 VerificationStatus.PARTIAL -> "partially_met"
                 VerificationStatus.NOT_FOUND -> "not_addressed"
                 VerificationStatus.VIOLATED -> "contradicted"
-                VerificationStatus.ERROR -> error("ERROR is never expected")
+                VerificationStatus.ERROR, VerificationStatus.SKIPPED -> error("$status is never expected")
             }
         }
 

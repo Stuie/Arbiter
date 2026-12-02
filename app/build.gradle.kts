@@ -12,6 +12,9 @@ dependencies {
     // CLI parsing
     implementation(libs.clikt)
 
+    // Turns on colour (ANSI) processing in Windows consoles; already a dependency of Clikt's terminal library
+    implementation(libs.jna)
+
     // Silence SLF4J's "no providers" warning from Ktor (the CLI reports errors itself)
     runtimeOnly(libs.slf4jNop)
 

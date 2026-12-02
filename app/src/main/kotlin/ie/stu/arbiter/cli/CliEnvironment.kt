@@ -24,6 +24,8 @@ import java.time.Clock
  * @property stderrCharset the same for standard error.
  * @property clock the time shown in watch-mode headers.
  * @property version the program version shown by `--version`.
+ * @property consoleAnsi false when the console cannot show colours even though it is a terminal (a Windows console
+ *   whose escape processing could not be turned on); `--color auto` then stays plain (decision 0914).
  */
 class CliEnvironment(
     val workingDir: Path,
@@ -34,17 +36,20 @@ class CliEnvironment(
     val stderrCharset: Charset? = null,
     val clock: Clock = Clock.systemDefaultZone(),
     val version: String = DEFAULT_VERSION,
+    val consoleAnsi: Boolean = true,
 ) {
     companion object {
         /** Shown by `--version` when the program was not started from the packaged jar. */
         const val DEFAULT_VERSION: String = "development build"
 
         /** The environment of the real program, started in the JVM's working directory. */
-        fun system(stdoutCharset: Charset? = null, stderrCharset: Charset? = null): CliEnvironment = CliEnvironment(
-            workingDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize(),
-            stdoutCharset = stdoutCharset,
-            stderrCharset = stderrCharset,
-            version = CliEnvironment::class.java.`package`?.implementationVersion ?: DEFAULT_VERSION,
-        )
+        fun system(stdoutCharset: Charset? = null, stderrCharset: Charset? = null, consoleAnsi: Boolean = true): CliEnvironment =
+            CliEnvironment(
+                workingDir = Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize(),
+                stdoutCharset = stdoutCharset,
+                stderrCharset = stderrCharset,
+                version = CliEnvironment::class.java.`package`?.implementationVersion ?: DEFAULT_VERSION,
+                consoleAnsi = consoleAnsi,
+            )
     }
 }

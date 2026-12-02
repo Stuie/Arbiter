@@ -41,13 +41,16 @@ class WatchCommandTest {
         val result = cli(dir, changingModel(), watcher = watcher.factory).run("watch", "--no-cache")
 
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "Chapter:   Chapter 1 [id: chapter]")
-        assertContains(result.stdout, "Summary: 2/3 satisfied")
-        assertContains(result.stdout, "Run 2")
-        assertContains(result.stdout, "must_occur[0]: not found -> satisfied")
-        assertContains(result.stdout, "Summary: 3/3 satisfied")
+        val (first, second) = result.stdout.split("[12:00:00] Re-checked").also { assertEquals(2, it.size, result.stdout) }
+        assertContains(first, "1. Chapter 1   2 passed, 1 failed\n")
+        assertContains(first, "  NOT FOUND  Mara finds the forged letter\n")
+        assertContains(second, " Chapter 1  (chapter.md changed)\n")
+        assertContains(second, "1. Chapter 1   3 passed  (was 2 passed, 1 failed)\n")
+        assertContains(second, "  PASS       Mara finds the forged letter  (was not found)\n")
+        assertFalse(second.contains("Renick"), "contracts that did not change and still pass are not repeated")
         assertContains(result.stderr, "Watching 2 folders for changes")
         assertContains(result.stderr, "chapter.md changed; re-checking Chapter 1")
+        assertContains(result.stderr, "Watching for changes. Press Ctrl+C to stop.")
         assertContains(result.stderr, "Stopped watching.")
     }
 
@@ -57,7 +60,28 @@ class WatchCommandTest {
         val watcher = ScriptedWatcher(listOf(setOf(dir.resolve("chapter.md"))))
         val result = cli(dir, model(), watcher = watcher.factory).run("watch", "--no-cache")
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "No status changes.")
+        assertContains(result.stdout, "No change: 1. Chapter 1\n")
+    }
+
+    @Test
+    fun `a run without changes still lists what is failing`() {
+        project(dir)
+        val watcher = ScriptedWatcher(listOf(setOf(dir.resolve("chapter.md"))))
+        val llm = model { if (it == "must_occur[0]") Answer("not_addressed") else CliTestSupport.allMet(it) }
+        val result = cli(dir, llm, watcher = watcher.factory).run("watch", "--no-cache")
+        assertEquals(1, result.stdout.split("[12:00:00] Re-checked").size - 1, result.stdout)
+        val second = result.stdout.substringAfter("[12:00:00] Re-checked")
+        assertContains(second, "1. Chapter 1   2 passed, 1 failed  (no change)\n  NOT FOUND  Mara finds the forged letter\n")
+    }
+
+    @Test
+    fun `a book shows a total over every chapter's latest results`() {
+        CliTestSupport.twoChapterProject(dir)
+        val watcher = ScriptedWatcher(listOf(setOf(dir.resolve("chapters/02/draft.md"))))
+        val result = cli(dir, model(), watcher = watcher.factory).run("watch", "--no-cache")
+        assertEquals(0, result.statusCode, result.output)
+        val second = result.stdout.substringAfter("[12:00:00] Re-checked")
+        assertContains(second, "Total: 2 passed (2 contracts in 2 chapters)")
     }
 
     @Test

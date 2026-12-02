@@ -9,10 +9,14 @@ import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.core.subcommands
+import com.github.ajalt.clikt.core.terminal
+import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.options.versionOption
+import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.path
+import com.github.ajalt.mordant.rendering.AnsiLevel
 import ie.stu.arbiter.cli.commands.ChaptersCommand
 import ie.stu.arbiter.cli.commands.ContractsCommand
 import ie.stu.arbiter.cli.commands.DoctorCommand
@@ -27,7 +31,7 @@ import java.nio.file.Path
  * The `arbiter` command (plan §5):
  *
  * ```
- * arbiter [--config PATH] [--debug] [--quiet] [--verbose] <command>
+ * arbiter [--config PATH] [--color WHEN] [--debug] [--quiet] [--verbose] <command>
  * ```
  *
  * Build it with [create]; run it with [execute] (the real program) or Clikt's `test` (tests).
@@ -44,7 +48,16 @@ class ArbiterCli private constructor(private val env: CliEnvironment) : CliktCom
 
     private val quiet: Boolean by option("--quiet", "-q", help = "Print only results and errors (no progress or warnings)").flag()
 
-    private val verbose: Boolean by option("--verbose", "-v", help = "Also show informational notes about contract files").flag()
+    private val verbose: Boolean by option(
+        "--verbose", "-v",
+        help = "Show more detail: evidence for passing contracts, contract paths and files, per-contract progress, and notes about contract files",
+    ).flag()
+
+    private val color: ColorMode by option(
+        "--color",
+        metavar = "WHEN",
+        help = "Colour the output: auto (default: on a terminal that shows colours, unless NO_COLOR is set), always, or never",
+    ).choice("auto" to ColorMode.AUTO, "always" to ColorMode.ALWAYS, "never" to ColorMode.NEVER).default(ColorMode.AUTO)
 
     init {
         versionOption(env.version, names = setOf("--version"), message = { "arbiter $it" })
@@ -58,7 +71,22 @@ class ArbiterCli private constructor(private val env: CliEnvironment) : CliktCom
             "to check your chapters. See docs/USER_GUIDE.md for the details."
 
     override fun run() {
-        currentContext.findOrSetObject { GlobalOptions(config = config, debug = debug, quiet = quiet, verbose = verbose) }
+        applyColor(color)
+        currentContext.findOrSetObject { GlobalOptions(config = config, debug = debug, quiet = quiet, verbose = verbose, color = color) }
+    }
+
+    /**
+     * Sets the colour level every command prints with (decision 0914). `auto` keeps what the terminal detection
+     * found (none for files, pipes, NO_COLOR or TERM=dumb; FORCE_COLOR forces colour), unless the console cannot
+     * process colour codes; `always` colours even into a file; `never` turns colour off.
+     */
+    private fun applyColor(mode: ColorMode) {
+        val info = terminal.terminalInfo
+        info.ansiLevel = when (mode) {
+            ColorMode.NEVER -> AnsiLevel.NONE
+            ColorMode.ALWAYS -> if (info.ansiLevel == AnsiLevel.NONE) AnsiLevel.ANSI16 else info.ansiLevel
+            ColorMode.AUTO -> if (env.consoleAnsi) info.ansiLevel else AnsiLevel.NONE
+        }
     }
 
     /**

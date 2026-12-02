@@ -11,7 +11,8 @@ import kotlin.system.exitProcess
 /** Entry point of the `arbiter` program. */
 fun main(args: Array<String>) {
     val streams = ConsoleStreams.configure()
-    val env = CliEnvironment.system(stdoutCharset = streams.stdout, stderrCharset = streams.stderr)
+    val ansi = WindowsConsole.enableAnsi()
+    val env = CliEnvironment.system(stdoutCharset = streams.stdout, stderrCharset = streams.stderr, consoleAnsi = ansi)
     val code = ArbiterCli.create(env).execute(args)
     System.out.flush()
     System.err.flush()

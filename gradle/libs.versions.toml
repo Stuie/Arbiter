@@ -12,6 +12,7 @@ clikt = "5.0.3"
 jsoup = "1.24.1"
 shadow = "9.6.1"
 slf4j = "2.0.20"
+jna = "5.14.0"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -37,6 +38,8 @@ slf4jNop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 
 # CLI
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt" }
+# Windows console mode (colours); the same version Mordant already brings in
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 
 # Libraries can be bundled together for easier import
 [bundles]

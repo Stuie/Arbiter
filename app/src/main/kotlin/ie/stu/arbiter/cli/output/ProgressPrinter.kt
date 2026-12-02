@@ -1,39 +1,80 @@
 package ie.stu.arbiter.cli.output
 
 import ie.stu.arbiter.cli.Console
+import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.verifier.VerificationEvent
 
 /**
- * Turns verification events into progress lines on stderr (plan §5, finding F19):
+ * Turns verification events into progress on stderr (plan §5, finding F19, decision 0914). Progress never repeats
+ * the results; the report does that.
  *
- * ```
- * Verifying Down the Rabbit-Hole [id: alice-ch01]: 12 contracts
- *   Asking the model about 6 contracts...
- *   [3/12] must_occur[0] ... satisfied (cached)
- *   Done in 41.2s: 10/12 satisfied, 1 partial, 1 not found, 0 violated, 0 errors
- * ```
+ * - On an interactive colour terminal ([Console.live]): one status line, redrawn in place and gone when the report
+ *   prints: `Checking 2/7: The Ferry, 3/4 contracts (asking the model)`.
+ * - Elsewhere (a pipe, a file, CI): one line per chapter that has contracts: `Checking 2/7: The Ferry (4 contracts)`.
+ * - With `--verbose`: a line per contract and per model call, the verifier's warnings, and a summary per chapter.
  *
- * A chapter that fails is reported as an error (always shown, even with `--quiet`).
+ * A chapter that fails is reported by the report itself (as NOT CHECKED); with `--verbose` it is also printed here.
+ *
+ * @param chapters how many chapters the run checks, for the `2/7` position; null when unknown.
+ * @param label the word before the chapter (`Checking`, or `Re-checking` in watch mode).
  */
-class ProgressPrinter(private val console: Console, private val prefix: String = "") {
+class ProgressPrinter(
+    private val console: Console,
+    private val chapters: Int? = null,
+    private val label: String = "Checking",
+) {
+    private var position = 0
+    private var chapter: ChapterRef? = null
+    private var total = 0
+    private var done = 0
+    private var asking = false
 
     /** Prints the line(s) for [event]. */
     fun on(event: VerificationEvent) {
+        val verbose = console.verbose
         when (event) {
-            is VerificationEvent.Started ->
-                console.progress("${prefix}Verifying ${Words.chapter(event.chapter)}: ${Words.count(event.contractCount, "contract")}")
-            is VerificationEvent.BatchStarted ->
-                console.progress("$prefix  Asking the model about ${Words.count(event.contracts.size, "contract")}...")
-            is VerificationEvent.ContractVerified -> {
-                val r = event.result
-                val cached = if (r.fromCache) " (cached)" else ""
-                console.progress("$prefix  [${event.index}/${event.total}] ${r.contract.path} ... ${Words.status(r.status)}$cached")
+            is VerificationEvent.Started -> {
+                position++
+                chapter = event.chapter
+                total = event.contractCount
+                done = 0
+                asking = false
+                when {
+                    verbose -> console.progress("$label ${where()}${Words.chapter(event.chapter)}: ${Words.count(total, "contract")}")
+                    console.live -> console.status(statusLine())
+                    total > 0 -> console.progress("$label ${where()}${event.chapter.displayName} (${Words.count(total, "contract")})")
+                }
             }
-            is VerificationEvent.Warning -> console.warn(event.message)
+            is VerificationEvent.BatchStarted -> {
+                asking = true
+                if (verbose) console.progress("  Asking the model about ${Words.count(event.contracts.size, "contract")}...")
+                else console.status(statusLine())
+            }
+            is VerificationEvent.ContractVerified -> {
+                done = event.index
+                asking = false
+                if (verbose) {
+                    val r = event.result
+                    val cached = if (r.fromCache) " (cached)" else ""
+                    console.progress("  [${event.index}/${event.total}] ${r.contract.path} ... ${Words.status(r.status)}$cached")
+                } else {
+                    console.status(statusLine())
+                }
+            }
+            is VerificationEvent.Warning -> if (verbose) console.warn(event.message)
             is VerificationEvent.Completed ->
-                console.progress("$prefix  Done in ${Words.duration(event.report.stats.durationMs)}: ${Words.summary(event.report.summary)}")
+                if (verbose) console.progress("  Done in ${Words.duration(event.report.stats.durationMs)}: ${Words.summary(event.report.summary)}")
             is VerificationEvent.Failed ->
-                console.error("${event.chapter.displayName} was not verified: ${event.error.message.orEmpty().trim()}")
+                if (verbose) console.error("${event.chapter.displayName} was not checked: ${event.error.message.orEmpty().trim()}")
         }
+    }
+
+    private fun where(): String = chapters?.takeIf { it > 1 }?.let { "$position/$it: " } ?: ""
+
+    private fun statusLine(): String {
+        val name = chapter?.displayName.orEmpty()
+        val count = if (total > 0) ", $done/$total contracts" else ""
+        val model = if (asking) " (asking the model)" else ""
+        return "$label ${where()}$name$count$model"
     }
 }

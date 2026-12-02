@@ -120,31 +120,36 @@ state_after:
 ## Reading the report
 
 ```
-Chapter:   Down the Rabbit-Hole [id: ch-mi3k9w1b-q4zt]
+1. Down the Rabbit-Hole   10 passed, 5 failed
+  ! 2 placeholders left in this chapter; the text they stand for is not checked
+  VIOLATED   No tears from Alice; she stays composed throughout
+             Alice sits down and cries when she cannot reach the key.
+             "the poor little thing sat down and cried."
+  NOT FOUND  Alice swims in a pool of tears with a Mouse
+             The chapter ends before any pool of tears.
+  PASS       Alice follows the White Rabbit down a large rabbit-hole under the hedge
+  ...
 
-[!!] must_not[2]: violated, high confidence
-     Must not: No tears from Alice; she stays composed throughout
-     Evidence: "the poor little thing sat down and cried."
-[--] must_occur[2]: not found, high confidence
-     Requirement: Alice swims in a pool of tears with a Mouse
-[OK] must_occur[0]: satisfied, high confidence
-     Requirement: Alice follows the White Rabbit down a large rabbit-hole under the hedge
-     Evidence: "she ran across the field after it, and fortunately was just in time to see it pop down a large rabbit-hole under the hedge"
+4. The Lost Pages   2 skipped, not written yet
+  SKIPPED    Alice finds the garden door
 
-Reminder: 2 placeholders still in this chapter. ...
+No contracts yet: 2. The Pool of Tears, 3. Interlude
 
-Summary: 10/15 satisfied, 0 partial, 4 not found, 1 violated, 0 errors
+Total: 10 passed, 5 failed, 2 skipped (17 contracts in 2 chapters)
 ```
 
-| Mark | Status | Meaning |
+| Label | Colour | Meaning |
 |---|---|---|
-| `[OK]` | satisfied | The chapter does it (for *must not*: the problem is absent). |
-| `[??]` | partial | Partly, or only implied. |
-| `[--]` | not found | The model found nothing in the chapter that does it. |
-| `[!!]` | violated | The chapter contradicts it (for *must not*: the problem is there). |
-| `[ER]` | error | The model's answer for this contract could not be used. Run again. |
+| `PASS` | green | The chapter does it (for *must not*: the problem is absent). |
+| `PARTIAL` | red | Partly, or only implied. |
+| `NOT FOUND` | red | The model found nothing in the chapter that does it. |
+| `VIOLATED` | red | The chapter contradicts it (for *must not*: the problem is there). |
+| `ERROR` | magenta | The model's answer for this contract could not be used. Run again. |
+| `SKIPPED` | yellow | The chapter has no text yet, so its contracts were not checked. Skipped contracts never fail a run. |
 
-Problems come first. `Evidence (not found in the text):` marks a quote the model gave that Arbiter could not find in your chapter, so treat that verdict with suspicion. Results for text you have not changed come from the cache and are marked `(cached)`.
+Problems come first, each with the model's note and the quotes it gave. `(not found in the text)` after a quote means Arbiter could not find it in your chapter, so treat that verdict with suspicion. Passing contracts get one line each. Add `--verbose` (`arbiter -v verify`) to see their evidence too, with each contract's path and file and which results came from the cache.
+
+Colours are used when the output is a terminal that can show them. `--color never` (or the `NO_COLOR` environment variable) turns them off; `--color always` keeps them when the output goes to a file or a pager.
 
 `arbiter verify --format json` prints the same report as JSON for other tools. The exit status is 0 when everything passes, 1 when a contract has a problem, 2 for a setup problem, and 3 when the model cannot be reached.
 

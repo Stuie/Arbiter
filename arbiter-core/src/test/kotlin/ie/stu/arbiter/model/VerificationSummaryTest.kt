@@ -111,18 +111,32 @@ class VerificationSummaryTest {
         val ordered = VerificationStatus.entries.sortedBy { it.severity }
         assertEquals(
             listOf(
-                VerificationStatus.SATISFIED, VerificationStatus.PARTIAL, VerificationStatus.NOT_FOUND,
-                VerificationStatus.VIOLATED, VerificationStatus.ERROR,
+                VerificationStatus.SATISFIED, VerificationStatus.SKIPPED, VerificationStatus.PARTIAL,
+                VerificationStatus.NOT_FOUND, VerificationStatus.VIOLATED, VerificationStatus.ERROR,
             ),
             ordered,
         )
-        assertEquals(listOf(0, 1, 2, 3, 4), ordered.map { it.severity })
+        assertEquals(listOf(0, 1, 2, 3, 4, 5), ordered.map { it.severity })
     }
 
     @Test
-    fun `only satisfied is not a problem`() {
+    fun `only satisfied and skipped are not problems`() {
         assertFalse(VerificationStatus.SATISFIED.isProblem)
-        VerificationStatus.entries.filter { it != VerificationStatus.SATISFIED }.forEach { assertTrue(it.isProblem) }
+        assertFalse(VerificationStatus.SKIPPED.isProblem)
+        VerificationStatus.entries.filter { it != VerificationStatus.SATISFIED && it != VerificationStatus.SKIPPED }
+            .forEach { assertTrue(it.isProblem) }
+    }
+
+    @Test
+    fun `skipped results are counted apart from problems`() {
+        val summary = VerificationSummary.fromResults(
+            listOf(VerificationStatus.SATISFIED, VerificationStatus.SKIPPED, VerificationStatus.SKIPPED, VerificationStatus.PARTIAL, VerificationStatus.ERROR)
+                .map(::createResult),
+        )
+        assertEquals(5, summary.total)
+        assertEquals(2, summary.skipped)
+        assertEquals(2, summary.problems)
+        assertEquals(1, summary.failed)
     }
 
     private fun createResult(status: VerificationStatus): VerificationResult {

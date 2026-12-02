@@ -43,7 +43,7 @@ What this makes easier or harder; what to revisit.
 ## Index
 
 <!-- Rebuilt by the CLI/docs workstream from each record's title, workstream and status line. -->
-94 records.
+96 records.
 
 | # | Title | Workstream | Status |
 |---|-------|------------|--------|
@@ -141,3 +141,5 @@ What this makes easier or harder; what to revisit.
 | [0911](0911-evidence-rules-after-first-eval.md) | Unquoted contradictions, ellipsis-joined quotes and quotes that are not from the text | FIX | Proposed |
 | [0912](0912-prompt-v2-1.md) | Prompt v2.1 | FIX | Proposed |
 | [0913](0913-two-eval-expectations-widened.md) | Two eval expectations widened to accept partial | FIX | Proposed |
+| [0914](0914-quieter-coloured-output.md) | Quieter, coloured text output, and a watch view that shows what changed | FIX | Proposed |
+| [0915](0915-skipped-unwritten-chapters.md) | Contracts of an unwritten chapter are SKIPPED, not sent to the model | FIX | Proposed |

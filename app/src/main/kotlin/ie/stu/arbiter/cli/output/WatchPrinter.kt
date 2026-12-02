@@ -4,7 +4,9 @@ import ie.stu.arbiter.StatusChange
 import ie.stu.arbiter.WatchEvent
 import ie.stu.arbiter.cli.Console
 import ie.stu.arbiter.ingest.ChapterRef
+import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.VerificationStatus
+import ie.stu.arbiter.model.VerificationSummary
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -18,14 +20,27 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
- * Prints `arbiter watch` events (plan §5, finding F29, decision 0855).
+ * Prints `arbiter watch` events (plan §5, finding F29, decisions 0855 and 0914).
  *
- * - **Run 1** (the initial run) prints each chapter's full report, like `verify`.
- * - **Later runs** print a compact delta per chapter: the contracts whose status changed since that chapter's
- *   last run (`not found -> satisfied`), then the chapter's summary.
+ * - **Run 1** (the initial run) prints the same report as `verify`.
+ * - **Each later run** prints what the save changed:
+ *
+ *   ```
+ *   [14:32:05] Re-checked The Ferry  (ch-mf3k2b2-ferr.html changed)
+ *   2. The Ferry   3 passed, 1 failed  (was 2 passed, 2 failed)
+ *     PASS       Ilse confesses the forged manifest to Captain Orrin.  (was not found)
+ *     NOT FOUND  Ilse crosses the estuary and first sees the salt works.
+ *   No change: 1. Before the Tide
+ *   Total: 6 passed, 4 failed, 1 skipped (11 contracts in 4 chapters)
+ *   ```
+ *
+ *   For each re-checked chapter: its tally (and the tally before), every contract whose status changed (with why,
+ *   when it now fails), then the contracts still failing; chapters with no change and nothing failing share one
+ *   line; then the total over every chapter's latest results.
  * - With `--format json`, every run is one line of JSON (JSON Lines) on stdout.
  *
- * Progress, problems and the run headers go to stderr.
+ * Progress and the "watching" message go to stderr; on an interactive terminal they are one status line that is
+ * redrawn in place.
  *
  * @param placeholders counts the placeholder marks left in the given chapters (Neo), for the reminder.
  */
@@ -36,9 +51,13 @@ class WatchPrinter(
     private val clock: Clock,
     private val placeholders: suspend (List<ChapterRef>) -> Map<String, Int> = { emptyMap() },
 ) {
-    private val progress = ProgressPrinter(console)
+    private val style: Style get() = console.style
+    private var progress = ProgressPrinter(console)
     private var changedFiles: Set<Path> = emptySet()
     private var rescan: Boolean = true
+
+    /** The latest completed report of every chapter, by id. */
+    private val latest = LinkedHashMap<String, ChapterVerificationReport>()
 
     /** Prints what [event] means for the author. */
     suspend fun on(event: WatchEvent) {
@@ -56,73 +75,155 @@ class WatchPrinter(
         if (event.targets.isEmpty()) return
         val folders = event.targets.map { it.directory }.distinct()
         console.note(
-            "Watching ${Words.count(folders.size, "folder")} for changes" +
-                (if (event.polling) " (polling)" else "") + ". Press Ctrl+C to stop.",
+            style.dim(
+                "Watching ${Words.count(folders.size, "folder")} for changes" +
+                    (if (event.polling) " (polling)" else "") + ". Press Ctrl+C to stop.",
+            ),
         )
-        if (console.verbose) folders.forEach { console.note("  $it") }
+        if (console.verbose) folders.forEach { console.note(style.dim("  $it")) }
     }
 
     private fun started(event: WatchEvent.RunStarted) {
         changedFiles = event.changedFiles
         rescan = event.rescan
-        val names = event.chapters.joinToString(", ") { it.displayName }
-        if (event.run == 1) {
-            console.note("Run 1: checking ${Words.count(event.chapters.size, "chapter")}")
-        } else {
-            val what = if (event.changedFiles.isEmpty()) "Files changed" else
-                event.changedFiles.map { it.fileName?.toString() ?: it.toString() }.sorted().joinToString(", ") + " changed"
-            console.note("[${now()}] Run ${event.run}: $what; re-checking $names")
+        progress = ProgressPrinter(console, event.chapters.size, if (event.run == 1) "Checking" else "Re-checking")
+        if (event.run > 1 && !console.live) {
+            console.note(style.dim("[${now()}] ${changeDescription()}; re-checking ${names(event.chapters)}"))
         }
     }
 
     private suspend fun finished(event: WatchEvent.RunFinished) {
         val chapters = event.reports.map { it.chapter } + event.failures.map { it.chapter }
         val counts = placeholders(chapters)
+        val previous = latest.toMap()
+        event.reports.forEach { latest[it.chapter.id] = it }
         when (format) {
             OutputFormat.JSON -> console.raw(JsonOutput.compact.encodeToString(JsonElement.serializer(), json(event, counts)))
-            OutputFormat.TEXT -> console.out(if (event.run == 1) initial(event, counts) else delta(event, counts))
+            OutputFormat.TEXT -> console.out(if (event.run == 1) initial(event, counts) else delta(event, previous, counts))
         }
-        console.note("Watching for changes. Press Ctrl+C to stop.")
+        waiting()
+    }
+
+    /** The "watching" message after a run: the status line on an interactive terminal, else a note. */
+    private fun waiting() {
+        if (console.live) {
+            val total = VerificationSummary.fromResults(latest.values.flatMap { it.results })
+            console.status("Watching for changes (Ctrl+C to stop). Last check ${now()}: ${Words.plainTally(total)}")
+        } else {
+            console.note(style.dim("Watching for changes. Press Ctrl+C to stop."))
+        }
     }
 
     private fun initial(event: WatchEvent.RunFinished, counts: Map<String, Int>): String {
         val outcomes = event.reports.map { ChapterOutcome(it.chapter, it, null, counts[it.chapter.id]) } +
             event.failures.map { ChapterOutcome(it.chapter, it.partialReport, it.error, counts[it.chapter.id]) }
         return buildString {
-            append(text.format(VerifyRun(outcomes)))
-            if (event.skipped.isNotEmpty()) appendLine().append(skipped(event.skipped))
+            append(text.format(VerifyRun(outcomes.sortedBy { it.chapter.order })))
+            if (event.skipped.isNotEmpty()) append(skipped(event.skipped))
         }
     }
 
-    /** The compact per-run delta: status changes and the summary of each chapter verified in the run. */
-    fun delta(event: WatchEvent.RunFinished, counts: Map<String, Int> = emptyMap()): String = buildString {
-        appendLine("[${now()}] Run ${event.run}")
+    /**
+     * What run [event] changed, against [previous] (each chapter's report before this run): see the class
+     * documentation.
+     */
+    fun delta(
+        event: WatchEvent.RunFinished,
+        previous: Map<String, ChapterVerificationReport> = emptyMap(),
+        counts: Map<String, Int> = emptyMap(),
+    ): String = buildString {
+        val checked = event.reports.map { it.chapter } + event.failures.map { it.chapter } + event.skipped
+        appendLine("${style.bold("[${now()}]")} Re-checked ${names(checked)}${changedSuffix()}")
+
         val byChapter = event.changes.groupBy { it.chapter.id }
-        for (report in event.reports) {
-            appendLine("  ${Words.chapter(report.chapter)}")
-            val changes = byChapter[report.chapter.id].orEmpty()
-            if (changes.isEmpty()) appendLine("    No status changes.")
-            changes.forEach { appendLine("    ${change(it)}") }
-            counts[report.chapter.id]?.takeIf { it > 0 }?.let { appendLine("    ${Words.count(it, "placeholder")} still in this chapter.") }
-            appendLine("    ${TextFormatter.summaryLine(report.summary)}")
+        val unchanged = mutableListOf<ChapterRef>()
+        for (report in event.reports.sortedBy { it.chapter.order }) {
+            val before = previous[report.chapter.id]
+            val outcome = ChapterOutcome(report.chapter, report, null, counts[report.chapter.id])
+            when {
+                report.results.isEmpty() && (before == null || before.results.isEmpty()) -> unchanged += report.chapter
+                before == null || before.results.isEmpty() -> append(text.chapter(outcome))
+                else -> {
+                    val changes = byChapter[report.chapter.id].orEmpty()
+                    if (changes.isEmpty() && report.summary.problems == 0) unchanged += report.chapter
+                    else append(chapterDelta(report, before, changes, counts[report.chapter.id]))
+                }
+            }
         }
-        for (failure in event.failures) {
-            appendLine("  ${Words.chapter(failure.chapter)}")
-            appendLine("    NOT VERIFIED: ${TextFormatter.incompleteReason(failure.error)}")
+        for (failure in event.failures.sortedBy { it.chapter.order }) {
+            appendLine(text.heading(failure.chapter, style.error("not checked")))
+            appendLine("${TextFormatter.INDENT}${style.error("NOT CHECKED")}  ${TextFormatter.incompleteReason(failure.error)}")
         }
+        if (unchanged.isNotEmpty()) appendLine(style.dim("No change: " + unchanged.joinToString(", ") { Words.numbered(it) }))
         if (event.skipped.isNotEmpty()) append(skipped(event.skipped))
+        val withResults = latest.values.filter { it.results.isNotEmpty() }
+        if (withResults.size > 1) {
+            appendLine(text.totalLine(VerificationSummary.fromResults(withResults.flatMap { it.results }), withResults.size))
+        }
     }
 
-    private fun change(c: StatusChange): String = when {
-        c.before == null -> "${c.path}: new, ${label(c.after)}"
-        c.after == null -> "${c.path}: removed (was ${label(c.before)})"
-        else -> "${c.path}: ${label(c.before)} -> ${label(c.after)}"
+    /** One re-checked chapter: heading with the old tally, the changed contracts, then those still failing. */
+    private fun chapterDelta(
+        report: ChapterVerificationReport,
+        before: ChapterVerificationReport,
+        changes: List<StatusChange>,
+        placeholders: Int?,
+    ): String = buildString {
+        val now = Words.tally(report.summary, style)
+        val was = Words.plainTally(before.summary)
+        val suffix = when {
+            changes.isEmpty() -> style.dim("  (no change)")
+            was != Words.plainTally(report.summary) -> style.dim("  (was $was)")
+            else -> ""
+        }
+        appendLine(text.heading(report.chapter, now) + suffix)
+        placeholders?.takeIf { it > 0 }?.let { appendLine(text.notice(TextFormatter.placeholderReminder(it))) }
+
+        val results = report.results.associateBy { it.contract.path }
+        val changedPaths = changes.map { it.path }.toSet()
+        for (change in changes) {
+            val r = results[change.path]
+            if (r == null) {
+                val badge = style.dim("REMOVED".padEnd(Words.BADGE_WIDTH))
+                appendLine("${TextFormatter.INDENT}$badge  ${style.dim("${change.path} (was ${was(change.before)})")}")
+            } else {
+                val label = if (change.before == null) "new" else "was ${was(change.before)}"
+                append(text.result(r, details = r.status.isProblem, suffix = style.dim("($label)")))
+            }
+        }
+        report.results
+            .filter { it.status.isProblem && it.contract.path !in changedPaths }
+            .sortedByDescending { it.status.severity }
+            .forEach { append(text.result(it, details = false)) }
     }
 
-    private fun label(status: VerificationStatus?): String = status?.let { Words.status(it) } ?: "-"
+    private fun was(status: VerificationStatus?): String = when (status) {
+        null -> "absent"
+        VerificationStatus.SATISFIED -> "passing"
+        else -> Words.status(status)
+    }
 
     private fun skipped(refs: List<ChapterRef>): String =
-        "  Not checked because the model became unavailable: ${refs.joinToString(", ") { it.displayName }}\n"
+        style.warn("Not checked because the model became unavailable: ") + refs.joinToString(", ") { Words.numbered(it) } + "\n"
+
+    /** `  (ch-1.html changed)`, or nothing when the run was not triggered by known files. */
+    private fun changedSuffix(): String {
+        if (changedFiles.isEmpty()) return ""
+        return style.dim("  (${changeDescription()})")
+    }
+
+    private fun changeDescription(): String {
+        if (changedFiles.isEmpty()) return "Files changed"
+        val names = changedFiles.map { it.fileName?.toString() ?: it.toString() }.sorted()
+        val shown = if (names.size > 3) names.take(3) + "${names.size - 3} more" else names
+        return shown.joinToString(", ") + " changed"
+    }
+
+    private fun names(refs: List<ChapterRef>): String = when {
+        refs.isEmpty() -> "nothing"
+        refs.size > 3 -> Words.count(refs.size, "chapter")
+        else -> refs.joinToString(", ") { it.displayName }
+    }
 
     private fun json(event: WatchEvent.RunFinished, counts: Map<String, Int>) = buildJsonObject {
         put("schemaVersion", JsonOutput.SCHEMA_VERSION)

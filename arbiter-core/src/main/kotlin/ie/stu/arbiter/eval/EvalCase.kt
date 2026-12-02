@@ -58,6 +58,7 @@ data class ExpectedVerdict(
         require(acceptable.isNotEmpty()) { "Expected verdict for '$path' has no acceptable status" }
         require(acceptable.distinct().size == acceptable.size) { "Expected verdict for '$path' repeats a status" }
         require(VerificationStatus.ERROR !in acceptable) { "ERROR is never an acceptable verdict ('$path')" }
+        require(VerificationStatus.SKIPPED !in acceptable) { "SKIPPED is never an acceptable verdict ('$path')" }
     }
 
     /** The preferred verdict: the first acceptable status. Rows of the confusion matrix use it. */

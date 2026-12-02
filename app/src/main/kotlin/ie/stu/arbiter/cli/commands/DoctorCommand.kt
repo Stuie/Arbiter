@@ -120,20 +120,29 @@ class DoctorCommand(env: CliEnvironment) : ArbiterCommand("doctor", env) {
         for (check in report.checks) {
             val label = "${statusLabel(check.status).padEnd(8)} ${check.kind.title.padEnd(width)}  "
             val indent = " ".repeat(label.length)
-            appendLine(label + check.message.trim().replace("\n", "\n$indent"))
-            check.hint?.let { appendLine("${indent}Hint: $it") }
+            val coloured = colour(check.status, statusLabel(check.status).padEnd(8)) + label.drop(8)
+            appendLine(coloured + check.message.trim().replace("\n", "\n$indent"))
+            check.hint?.let { appendLine(indent + console.style.dim("Hint: $it")) }
         }
         appendLine()
         val errors = report.checks.count { it.status == Status.ERROR }
         val warnings = report.checks.count { it.status == Status.WARNING }
+        val style = console.style
         appendLine(
             when {
-                errors > 0 -> "${Words.count(errors, "problem")} to fix before verifying" +
+                errors > 0 -> style.fail("${Words.count(errors, "problem")} to fix before verifying") +
                     if (warnings > 0) ", and ${Words.count(warnings, "warning")}." else "."
-                warnings > 0 -> "Ready, with ${Words.count(warnings, "warning")} worth a look."
-                else -> "Ready: no problems found."
+                warnings > 0 -> style.warn("Ready, with ${Words.count(warnings, "warning")} worth a look.")
+                else -> style.pass("Ready: no problems found.")
             },
         )
+    }
+
+    private fun colour(status: Status, text: String): String = when (status) {
+        Status.OK -> console.style.pass(text)
+        Status.INFO -> console.style.dim(text)
+        Status.WARNING -> console.style.warn(text)
+        Status.ERROR -> console.style.fail(text)
     }
 
     private fun statusLabel(status: Status): String = when (status) {

@@ -55,9 +55,9 @@ app/                               the CLI
     ArbiterCli.kt                  root command and global options (--config, --debug, --quiet, --verbose, --version)
     ArbiterCommand.kt              base class: project loading, pre-flight health check, error -> message + exit code
     CliEnvironment.kt              injectable working dir, LLM factory, ProjectLoader, watcher factory, clock (for tests)
-    Console.kt, ExitCodes.kt, Options.kt, Placeholders.kt
+    Console.kt, ExitCodes.kt, Options.kt, Placeholders.kt, WindowsConsole.kt (ANSI on Windows consoles)
     commands/                      verify, watch, chapters, show, contracts, init, doctor, eval
-    output/                        TextFormatter, JsonOutput, ProgressPrinter, WatchPrinter, EvalProgress, TextFolding, VerifyRun
+    output/                        TextFormatter, Style (colours), Words, JsonOutput, ProgressPrinter, WatchPrinter, EvalProgress, TextFolding, VerifyRun
 eval/corpus/                       public-domain evaluation cases (each an Arbiter project with expected.yaml)
 docs/                              USER_GUIDE.md, decisions/, plan/
 ```
@@ -77,13 +77,13 @@ docs/                              USER_GUIDE.md, decisions/, plan/
    4. batches the rest by category tier (`BatchPlanner`);
    5. builds the prompt (`PromptBuilder`, prompt v2), calls the model with a JSON schema, parses the reply (`ResponseParser`), and locates every quote in the text (`EvidenceVerifier` with `TolerantQuoteLocator`);
    6. emits `Completed` with a `ChapterVerificationReport`.
-4. The CLI prints progress to stderr and the report (text or JSON) to stdout, and exits 0/1/2/3 (decisions 0009, 0853).
+4. The CLI prints progress to stderr and the report (text or JSON) to stdout, and exits 0/1/2/3 (decisions 0009, 0853). Text output is coloured on a terminal (`--color`, `Style`, decision 0914).
 
 ### Contract model
 
 - **Categories:** `must_establish`, `must_occur`, `must_achieve`, `must_not`, `state_after`, and `outline` (from Neo outline cards). Every leaf string is one contract.
 - **Paths:** the category key, a segment per map key and `[i]` per list item: `must_occur[1]`, `must_establish.protagonist[0].name`, `outline.sec-…` (decision 0300).
-- **Statuses** (`VerificationStatus`): `SATISFIED`, `PARTIAL`, `NOT_FOUND`, `VIOLATED`, `ERROR`. For `must_not`, satisfied means the anti-pattern is absent.
+- **Statuses** (`VerificationStatus`): `SATISFIED`, `PARTIAL`, `NOT_FOUND`, `VIOLATED`, `ERROR`, and `SKIPPED` (the chapter has no text yet; never sent to the model, never a problem; decision 0915). For `must_not`, satisfied means the anti-pattern is absent.
 - **Confidence:** `HIGH`, `MEDIUM`, `LOW`. Confidence is lowered when no quote is found in the text.
 - **Evidence:** a list per result. Each quote is marked `verified`, and carries a `TextSpan` when it was found.
 

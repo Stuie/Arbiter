@@ -350,7 +350,7 @@ class ProjectConfigParserTest {
             VerificationStatus.entries.filter { FailOn.VIOLATED.isTriggeredBy(it) }.toSet(),
         )
         assertEquals(
-            VerificationStatus.entries.toSet() - VerificationStatus.SATISFIED,
+            VerificationStatus.entries.toSet() - VerificationStatus.SATISFIED - VerificationStatus.SKIPPED,
             VerificationStatus.entries.filter { FailOn.PROBLEMS.isTriggeredBy(it) }.toSet(),
         )
     }

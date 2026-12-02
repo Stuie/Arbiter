@@ -3,6 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-01
 - Workstream: CLI
+- Note: The text layout was revised by [0914](0914-quieter-coloured-output.md); the JSON layout stands.
 
 ## Context
 The v2 report has several evidence quotes per result, each verified or not, an ERROR status, cache and timing data, warnings and run statistics (findings F33, F08). Writers read the text report; tools read the JSON. Neo chapters may still hold placeholders that Arbiter leaves out of the text it checks.

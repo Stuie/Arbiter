@@ -17,6 +17,8 @@ import java.time.Clock
  * The v2 [ChapterVerifier]: one code path for every front end (findings F16-F20, F32; decisions 0500-0503).
  *
  * For each run it:
+ * 0. for a chapter with no text yet, emits `Started`, one SKIPPED `ContractVerified` per contract and `Completed`,
+ *    without asking the model or touching the cache (decision 0915); otherwise
  * 1. emits `Started`, loads the chapter's cache (when [cache] is set and `VerifyOptions.useCache`), and emits a
  *    `ContractVerified` for every cache hit ([ie.stu.arbiter.cache.CachePolicy]) and every contract whose section
  *    does not exist (ERROR), before any LLM call;

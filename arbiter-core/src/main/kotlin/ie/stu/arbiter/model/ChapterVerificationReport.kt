@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 /**
  * Counts of results by status.
  *
- * Invariant: `total == satisfied + partial + notFound + violated + errors`.
+ * Invariant: `total == satisfied + partial + notFound + violated + errors + skipped`.
  */
 @Serializable
 data class VerificationSummary(
@@ -16,9 +16,13 @@ data class VerificationSummary(
     val notFound: Int,
     val violated: Int,
     val errors: Int,
+    val skipped: Int = 0,
 ) {
-    /** Results that are not [VerificationStatus.SATISFIED]. */
-    val problems: Int get() = total - satisfied
+    /** Results that need attention: neither [VerificationStatus.SATISFIED] nor [VerificationStatus.SKIPPED]. */
+    val problems: Int get() = total - satisfied - skipped
+
+    /** Results the text did not (fully) meet: partial, not found and violated (errors excluded). */
+    val failed: Int get() = partial + notFound + violated
 
     companion object {
         /** Summarises [results]. */
@@ -29,6 +33,7 @@ data class VerificationSummary(
             notFound = results.count { it.status == VerificationStatus.NOT_FOUND },
             violated = results.count { it.status == VerificationStatus.VIOLATED },
             errors = results.count { it.status == VerificationStatus.ERROR },
+            skipped = results.count { it.status == VerificationStatus.SKIPPED },
         )
     }
 }

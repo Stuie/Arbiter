@@ -111,7 +111,7 @@ arbiter init --neo "/path/to/NEO Library" --book "My Novel"
 - **Chapters** are Neo's story chapters, in Neo's order: chapters, unnumbered chapters, prologue and epilogue. Front and back matter and part pages are skipped. Titles are Neo's, and untitled chapters show as "Chapter N" as in Neo. Each chapter's id is Neo's own (`ch-…`). Use the id, the number or the title to pick a chapter: `arbiter verify "Down the Rabbit-Hole"`.
 - **What Arbiter reads:** the prose, with scene breaks as section boundaries.
   - **Ghost text** (Neo's suggested paragraphs) is always left out.
-  - **Placeholders** (the marks you leave to fill in later) are left out of the text the model sees. Each report reminds you how many remain: "Reminder: 2 placeholders still in this chapter". A contract that a placeholder stands in for may show as *not found* until you write it.
+  - **Placeholders** (the marks you leave to fill in later) are left out of the text the model sees. Each report reminds you how many remain: "! 2 placeholders left in this chapter; the text they stand for is not checked". A contract that a placeholder stands in for may show as *not found* until you write it.
   - **Footnotes** are left out of the text. They are kept as notes, which `arbiter show N --notes` lists.
 - **Outline cards become contracts.** The chapter's card becomes `outline.chapter`, checked against the whole chapter. Each section's card becomes `outline.<section id>`, checked against that section only. Turn this off with `contracts.outline_cards: false`. Your own contract files apply as well.
 - **Watching:** `arbiter watch` notices Neo's saves to the book (chapter files, the book file and sticky notes).
@@ -435,52 +435,54 @@ arbiter verify "The Harbour"      # by title (ignoring case)
 
 A selector that matches no chapter, or several, stops the run (exit status 2) and lists the chapters.
 
-Progress goes to the terminal as the run goes:
+While it works, Arbiter shows one progress line that updates in place: `Checking 2/7: The Ferry, 3/4 contracts (asking the model)`. When the output is not a terminal (a file, a pipe, a CI log) it prints one line per chapter instead. `arbiter --verbose verify` shows every contract as it is checked.
+
+Then the report. Each chapter gets a heading with its number, name and tally, then one line per contract, worst first:
 
 ```
-Verifying Chapter 1 [id: chapter]: 14 contracts
-  Asking the model about 10 contracts...
-  [1/14] must_establish[0] ... satisfied
+1. Chapter 1   12 passed, 2 failed
+  NOT FOUND  Mr. Darcy refuses to dance with Elizabeth at a ball
+             The chapter ends before the assembly ball.
+  NOT FOUND  Mr. Bingley takes Netherfield Park  (low confidence)
+  PASS       The Bennets have five daughters
+  PASS       Mr. Bennet has not agreed to call on Mr. Bingley  (low confidence)
   ...
-  Done in 32.9s: 12/14 satisfied, 0 partial, 2 not found, 0 violated, 0 errors
 ```
 
-Then the report, with the problems first:
+Under each problem come the model's note and the quotes it gave. Passing contracts get one line. With several chapters, chapters that have no contracts share one line (`No contracts yet: ...`), and a `Total:` line ends the report.
 
-```
-Chapter:   Chapter 1 [id: chapter]
-Source:    file: ...\chapter.md
-Contracts: contracts/chapter-01.md
-
-[--] must_occur[3]: not found, high confidence
-     Requirement: Mr. Darcy refuses to dance with Elizabeth at a ball
-[OK] must_establish[1]: satisfied, high confidence
-     Requirement: The Bennets have five daughters
-     Evidence: "five grown-up daughters"
-[OK] state_after[0]: satisfied, low confidence
-     Requirement: Mr. Bennet has not agreed to call on Mr. Bingley
-     Note: Arbiter: the model gave no quote to support this verdict, so confidence was lowered to low.
-
-Summary: 12/14 satisfied, 0 partial, 2 not found, 0 violated, 0 errors
-```
+`--verbose` adds:
+- the evidence for passing contracts;
+- each contract's path and file (`must_occur[3] in contracts/chapter-01.md:7`);
+- the chapter's id and source;
+- which results came from the cache.
 
 ### Statuses and confidence
 
-| Mark | Status | For most contracts | For `must_not` |
+| Label | Colour | For most contracts | For `must_not` |
 |---|---|---|---|
-| `[OK]` | satisfied | the chapter does it | the problem is absent |
-| `[??]` | partial | partly, or only implied | borderline |
-| `[--]` | not found | nothing in the chapter does it | — |
-| `[!!]` | violated | the chapter contradicts it | the problem is present |
-| `[ER]` | error | the model's answer could not be used; run again | |
+| `PASS` | green | the chapter does it | the problem is absent |
+| `PARTIAL` | red | partly, or only implied | borderline |
+| `NOT FOUND` | red | nothing in the chapter does it | — |
+| `VIOLATED` | red | the chapter contradicts it | the problem is present |
+| `ERROR` | magenta | the model's answer could not be used; run again | |
+| `SKIPPED` | yellow | the chapter has no text yet, so it was not checked | |
 
-Confidence is the model's own (high, medium or low), and Arbiter lowers it when the evidence is weak.
+The heading's tally counts partial, not found and violated together as "failed".
+
+A chapter with contracts but no prose yet (a planned chapter, an empty Neo chapter) is not sent to the model. Its contracts are shown as `SKIPPED` under a yellow "not written yet" heading. Skipped contracts never fail a run, and they are checked as soon as the chapter has text.
+
+Confidence is the model's own (high, medium or low), and Arbiter lowers it when the evidence is weak. The report shows it only when it is not high.
+
+Colours are used when the output is a terminal that can show them:
+- `--color never`, or the `NO_COLOR` environment variable, turns them off;
+- `--color always` keeps them when the output goes to a file or a pager such as `less -R`.
 
 ### Evidence
 
 The model must quote the chapter to support each verdict. Arbiter then looks for each quote in your text, allowing for curly versus straight quotes, dashes, line breaks and small slips:
-- `Evidence: "…"` is a quote found in the chapter.
-- `Evidence (not found in the text): "…"` is a quote Arbiter could not find. The model may have paraphrased or invented it, so check the verdict yourself.
+- A quote under a result was found in the chapter.
+- A quote followed by `(not found in the text)` could not be found. The model may have paraphrased or invented it, so check the verdict yourself.
 - A quote that joins two passages with "..." counts as found when each part is found, in order.
 - A satisfied, partial or violated verdict with no quote, or with no quote that could be found, has its confidence lowered to low, with a note saying why.
 - A *violated* verdict on a contract other than `must_not` must quote what goes against it. Without a quote found in the text it is reported as *not found*, with low confidence and a note: models often call an event that simply does not happen "contradicted".
@@ -490,10 +492,12 @@ The model must quote the chapter to support each verdict. Arbiter then looks for
 
 | Option | Effect |
 |---|---|
-| `-p`, `--problems-only` | Hide satisfied contracts. |
+| `-p`, `--problems-only` | Hide passing contracts. |
 | `-t`, `--timings` | Show how long each result took, and a line with the model calls, cache hits and tokens. |
 | `-f json`, `--format json` | Print the report as JSON (see below). |
 | `-q`, `--quiet` (before the command) | No progress lines or warnings; only the report and errors. |
+| `-v`, `--verbose` (before the command) | Evidence for passing contracts, contract paths and files, cache marks, and per-contract progress. |
+| `--color auto\|always\|never` (before the command) | When to use colours (default `auto`: on a terminal, unless `NO_COLOR` is set). |
 
 ### The cache
 
@@ -519,7 +523,7 @@ For scripts and automation:
 - `violated`: violated or error only;
 - `never`: results never make the status 1.
 
-Set a project default with `verify.fail_on` in `arbiter.yaml`. When the model becomes unavailable part-way, the chapters already checked are still printed, marked `INCOMPLETE`, and the status is 3.
+Set a project default with `verify.fail_on` in `arbiter.yaml`. When the model becomes unavailable part-way, the chapters already checked are still printed, marked `STOPPED`, and the status is 3.
 
 ### JSON
 
@@ -531,7 +535,7 @@ arbiter verify --format json > report.json
 
 The document has:
 - `schemaVersion` (2), `project`, `failOn` and `exitCode`;
-- `summary`: the counts by status;
+- `summary`: the counts by status, including `skipped` (contracts of chapters with no text yet);
 - `stats`: cache hits and misses, model calls, tokens, time;
 - `reports`: one per chapter, with every result's status, confidence, evidence quotes (each with `verified` and, when found, its `span` in the chapter text), note, `fromCache` and timing. Each report also has `complete` and, for Neo, `placeholders`;
 - `failures`: the chapters that could not be checked, and why;
@@ -546,17 +550,27 @@ arbiter watch              # every chapter
 arbiter watch 3 4          # only these
 ```
 
-`watch` checks the chapters once and prints the full reports. Then it waits. Each time you save a chapter or a contract file, it checks the affected chapters again and prints only what changed:
+`watch` checks the chapters once and prints the full report. Then it waits. Each time you save a chapter or a contract file, it checks the affected chapters again and prints what changed:
 
 ```
-[14:02:31] Run 2
-  The Harbour [id: the-harbour]
-    must_occur[1]: not found -> satisfied
-    must_not[0]: satisfied -> violated
-    Summary: 11/12 satisfied, 0 partial, 0 not found, 1 violated, 0 errors
+[14:02:31] Re-checked The Harbour  (03-the-harbour.md changed)
+3. The Harbour   11 passed, 1 failed  (was 10 passed, 2 failed)
+  PASS       Mara reaches the harbour before the tide turns  (was not found)
+  VIOLATED   No flashbacks  (was passing)
+             The second scene returns to Mara's childhood.
+             "She remembered the summer her father drowned"
+  NOT FOUND  Mara meets the harbourmaster
+Total: 41 passed, 3 failed, 2 skipped (46 contracts in 6 chapters)
 ```
 
-A save that changes no verdict prints "No status changes." and the summary.
+For each re-checked chapter:
+- the heading shows the new tally and, in brackets, the tally before;
+- every contract whose verdict changed comes next, with what it was;
+- the contracts that are still failing follow, one line each.
+
+A chapter where nothing changed shows `(no change)` and its failures. If it also has none, it is listed on one `No change:` line. The `Total:` line covers every chapter's latest results.
+
+Between checks, the progress line reads `Watching for changes (Ctrl+C to stop). Last check 14:02:31: 41 passed, 3 failed`.
 
 Unchanged contracts come from the cache, so a re-check after a small edit is quick. Press Ctrl+C to stop.
 
@@ -773,7 +787,8 @@ Options before the command name apply to every command:
 | `--config PATH` | Use this `arbiter.yaml`, or the one in this folder. |
 | `--debug` | Show full error details (stack traces). |
 | `-q`, `--quiet` | Print only results and errors. |
-| `-v`, `--verbose` | Also show informational notes about contract files. |
+| `-v`, `--verbose` | Show more detail: evidence for passing contracts, contract paths and files, cache marks, per-contract progress, and informational notes about contract files. |
+| `--color WHEN` | `auto` (the default: colours on a terminal that shows them, unless `NO_COLOR` is set), `always` or `never`. |
 | `--version`, `-h`/`--help` | |
 
 | Command | What it does |

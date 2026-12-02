@@ -3,6 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-01
 - Workstream: CLI
+- Note: The watch output was revised by [0914](0914-quieter-coloured-output.md); JSON Lines and stopping stand.
 
 ## Context
 Plan §5 asks for "a compact delta per run: what changed status since the last run, plus the summary" (finding F29). The facade emits `WatchEvent`s (decision 0805). The CLI decides how they look, and how Ctrl+C ends the loop cleanly.

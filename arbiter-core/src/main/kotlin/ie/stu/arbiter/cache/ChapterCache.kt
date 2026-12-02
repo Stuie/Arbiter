@@ -28,7 +28,7 @@ data class ChapterCache(
 /**
  * One cached verdict for one contract path.
  *
- * Only real verdicts are cached: never `VerificationStatus.ERROR`.
+ * Only real verdicts are cached: never `VerificationStatus.ERROR` or `VerificationStatus.SKIPPED`.
  *
  * @property fingerprint what produced the verdict (contract text, backend and model, prompt version); any
  *   difference from the current run makes the entry a miss.
@@ -65,7 +65,7 @@ data class CacheEntry(
             textHash: String,
             verifiedAt: String?,
         ): CacheEntry? {
-            if (result.status == VerificationStatus.ERROR) return null
+            if (result.status == VerificationStatus.ERROR || result.status == VerificationStatus.SKIPPED) return null
             return CacheEntry(
                 fingerprint = fingerprint,
                 textHash = textHash,

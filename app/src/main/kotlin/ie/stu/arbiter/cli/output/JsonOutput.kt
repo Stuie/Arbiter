@@ -25,7 +25,8 @@ import kotlinx.serialization.json.putJsonObject
  *
  * ```
  * { "schemaVersion": 2, "project": …, "failOn": "problems", "exitCode": 1,
- *   "summary": { "chapters", "complete", "failed", "total", "satisfied", "partial", "notFound", "violated", "errors" },
+ *   "summary": { "chapters", "complete", "failed", "total", "satisfied", "partial", "notFound", "violated", "errors",
+ *                "skipped" },
  *   "stats":   { "cacheHits", "cacheMisses", "llmCalls", "promptTokens", "outputTokens", "durationMs" },
  *   "reports": [ ChapterVerificationReport + "complete" + "placeholders" ],
  *   "failures": [ { "chapter", "error", "errorType", "backendUnavailable" } ],
@@ -147,6 +148,7 @@ object JsonOutput {
         put("notFound", s.notFound)
         put("violated", s.violated)
         put("errors", s.errors)
+        put("skipped", s.skipped)
     }
 
     /** A list of strings as a JSON array. */

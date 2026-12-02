@@ -11,6 +11,7 @@ import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.Evidence
 import ie.stu.arbiter.model.TextSpan
 import ie.stu.arbiter.model.VerificationStatus
+import ie.stu.arbiter.model.VerificationSummary
 import ie.stu.arbiter.project.FailOn
 import ie.stu.arbiter.testing.TestReports
 import ie.stu.arbiter.testing.TestReports.result
@@ -54,52 +55,93 @@ class FormatterTest {
         warnings = listOf("Chapter file chapters/x.html is missing"),
     )
 
-    @Test
-    fun `text shows every quote as found or not, errors, cached marks and warnings, worst first`() {
-        val text = TextFormatter().format(detailedReport(), placeholders = 0)
+    private fun run(report: ChapterVerificationReport, placeholders: Int? = null) =
+        VerifyRun(listOf(ChapterOutcome(report.chapter, report, placeholders = placeholders)))
 
-        assertContains(text, "Chapter:   The Letter [id: ch-02]")
-        assertContains(text, "Source:    neo: Book (C:/lib/book-a)")
-        assertContains(text, "Evidence: \"Renick Val wiped the sweat\"")
-        assertContains(text, "Evidence (not found in the text): \"Something happened\"")
-        assertContains(text, "Evidence: \"Mara found\"")
-        assertContains(text, "Evidence: “My dear Mr. Bennet,” said his lady", message = "dialogue is not wrapped in a second pair of marks")
-        assertContains(text, "[??] must_occur[0]: partial, medium confidence (cached)")
-        assertContains(text, "[ER] state_after.renick.location: error")
-        assertContains(text, "Error: The reply was cut off")
-        assertContains(text, "Must not: Requirement for must_not[0]")
-        assertContains(text, "Requirement: Renick's name")
-        assertContains(text, "Warnings:\n  - Chapter file chapters/x.html is missing")
-        assertContains(text, "Summary: 1/5 satisfied, 1 partial, 1 not found, 1 violated, 1 error")
-        assertFalse(text.contains("Reminder"))
-        val order = listOf("[ER]", "[!!]", "[--]", "[??]", "[OK]").map { text.indexOf(it) }
+    private val detail = TextFormatter.DETAIL
+
+    @Test
+    fun `a chapter lists every contract worst first, with details under problems only`() {
+        val text = TextFormatter().format(run(detailedReport()))
+
+        assertContains(text, "2. The Letter   1 passed, 3 failed, 1 error\n")
+        assertContains(text, "  ! Chapter file chapters/x.html is missing\n")
+        assertContains(text, "  ERROR      Requirement for state_after.renick.location\n${detail}The reply was cut off\n")
+        assertContains(text, "  VIOLATED   Requirement for must_not[0]\n$detail\"Three paragraphs of history\" (not found in the text)\n")
+        assertContains(text, "  NOT FOUND  Requirement for must_achieve[0].hook  (low confidence)\n")
+        assertContains(text, "  PARTIAL    Requirement for must_occur[0]  (medium confidence)\n${detail}Implied but not explicit\n")
+        assertContains(text, "$detail\"Something happened\" (not found in the text)\n$detail\"Mara found\"\n")
+        assertContains(text, "  PASS       Renick's name\n")
+        assertFalse(text.contains("Renick Val wiped"), "evidence for passing contracts only with --verbose")
+        assertFalse(text.contains("cached"), "cache marks only with --verbose or --timings")
+        assertFalse(text.contains("Total"), "no total for one chapter")
+        assertFalse(text.contains("\u001b"), "plain without colours")
+        val order = listOf("ERROR ", "VIOLATED", "NOT FOUND", "PARTIAL", "PASS").map { text.indexOf("  $it") }
         assertEquals(order.sorted(), order, "results are sorted worst first")
     }
 
     @Test
+    fun `verbose adds evidence for passes, ids, sources, paths and cache marks`() {
+        val text = TextFormatter(verbose = true).format(run(detailedReport()))
+        assertContains(text, "  id: ch-02; neo: Book (C:/lib/book-a)\n")
+        assertContains(text, "$detail\"Renick Val wiped the sweat\"\n")
+        assertContains(text, "$detail“My dear Mr. Bennet,” said his lady\n", message = "dialogue is not wrapped in a second pair of marks")
+        assertContains(text, "  PARTIAL    Requirement for must_occur[0]  (medium confidence, cached)")
+        assertContains(text, "${detail}must_establish.protagonist.name\n")
+    }
+
+    @Test
     fun `timings add durations and the statistics line`() {
-        val text = TextFormatter(showTimings = true).format(detailedReport())
-        assertContains(text, "[!!] must_not[0]: violated, high confidence (1.2s)")
+        val text = TextFormatter(showTimings = true).format(run(detailedReport()))
+        assertContains(text, "  VIOLATED   Requirement for must_not[0]  (1.2s)")
         assertContains(text, "Time: ")
         assertContains(text, "model call")
     }
 
     @Test
-    fun `problems-only hides satisfied results and says so when nothing is left`() {
-        val text = TextFormatter(problemsOnly = true).format(detailedReport())
-        assertFalse(text.contains("[OK]"))
+    fun `problems-only hides passing contracts but keeps the tally`() {
+        val text = TextFormatter(problemsOnly = true).format(run(detailedReport()))
+        assertFalse(text.contains("PASS"))
         val allGood = TestReports.report(result("must_occur[0]", VerificationStatus.SATISFIED))
-        assertContains(TextFormatter(problemsOnly = true).format(allGood), "All 1 contract satisfied.")
+        val good = TextFormatter(problemsOnly = true).format(run(allGood))
+        assertContains(good, "1 passed")
+        assertFalse(good.contains("PASS"))
     }
 
     @Test
     fun `placeholders give a reminder`() {
-        val text = TextFormatter().format(detailedReport(), placeholders = 3)
-        assertContains(text, "Reminder: 3 placeholders still in this chapter")
+        val text = TextFormatter().format(run(detailedReport(), placeholders = 3))
+        assertContains(text, "  ! 3 placeholders left in this chapter; the text they stand for is not checked\n")
     }
 
     @Test
-    fun `a run shows incomplete and unverified chapters and a total`() {
+    fun `an unwritten chapter shows its contracts as skipped, without its warnings, and does not fail the run`() {
+        val unwritten = TestReports.report(
+            result("must_occur[0]", VerificationStatus.SKIPPED, note = "Not checked: the chapter has no text yet."),
+            chapter = ChapterRef("ch-04", null, 4),
+            warnings = listOf("Chapter 4 has no text"),
+        )
+        val text = TextFormatter().format(run(unwritten))
+        assertContains(text, "4. Chapter 4   1 skipped, not written yet\n  SKIPPED    Requirement for must_occur[0]\n")
+        assertFalse(text.contains("has no text"), "the obvious warning and note are left out")
+        assertContains(TextFormatter(verbose = true).format(run(unwritten)), "  ! Chapter 4 has no text")
+        assertEquals(0, run(unwritten).exitCode)
+    }
+
+    @Test
+    fun `chapters without contracts share one line, and the total counts only checked chapters`() {
+        val checked = TestReports.report(result("must_occur[0]", VerificationStatus.SATISFIED), chapter = ChapterRef("ch-01", "Start", 1))
+        val empty = TestReports.report(chapter = ChapterRef("ch-05", "Interlude", 5))
+        val run = VerifyRun(listOf(ChapterOutcome(checked.chapter, checked), ChapterOutcome(empty.chapter, empty)))
+        val text = TextFormatter().format(run)
+        assertContains(text, "No contracts yet: 5. Interlude\n")
+        assertFalse(text.contains("5. Interlude   "))
+        assertContains(text, "Total: 1 passed (1 contract in 1 chapter)")
+        assertContains(TextFormatter(verbose = true).format(run), "5. Interlude   no contracts")
+    }
+
+    @Test
+    fun `a run shows stopped and unchecked chapters and a total`() {
         val partial = detailedReport()
         val run = VerifyRun(
             listOf(
@@ -108,9 +150,42 @@ class FormatterTest {
             ),
         )
         val text = TextFormatter().format(run)
-        assertContains(text, "INCOMPLETE: the model became unavailable: Ollama went away")
-        assertContains(text, "Chapter:   Chapter 3 [id: ch-03]\nNOT VERIFIED: The contracts for Chapter 3 have 1 error")
-        assertContains(text, "Total: 2 chapters (2 not completely verified); 1/5 satisfied")
+        assertContains(text, "  STOPPED  the model became unavailable: Ollama went away")
+        assertContains(text, "3. Chapter 3   not checked\n  NOT CHECKED  The contracts for Chapter 3 have 1 error")
+        assertContains(text, "Total: 1 passed, 3 failed, 1 error (5 contracts in 1 chapter); 2 chapters not completely checked")
+    }
+
+    @Test
+    fun `colours mark passes green, failures red, skipped yellow and errors magenta`() {
+        val report = TestReports.report(
+            result("must_occur[0]", VerificationStatus.SATISFIED),
+            result("must_occur[1]", VerificationStatus.NOT_FOUND),
+            result("must_occur[2]", VerificationStatus.ERROR),
+            result("must_occur[3]", VerificationStatus.SKIPPED),
+        )
+        val text = TextFormatter(Style(enabled = true)).format(run(report))
+        assertContains(text, "\u001b[32mPASS")
+        assertContains(text, "\u001b[31mNOT FOUND")
+        assertContains(text, "\u001b[35mERROR")
+        assertContains(text, "\u001b[33mSKIPPED")
+        assertContains(text, "\u001b[32m1 passed")
+        assertContains(text, "\u001b[31m1 failed")
+    }
+
+    @Test
+    fun `the tally leaves out counts of zero`() {
+        fun tally(vararg s: VerificationStatus) =
+            Words.tally(VerificationSummary.fromResults(s.mapIndexed { i, st -> result("must_occur[$i]", st) }))
+        assertEquals("2 passed", tally(VerificationStatus.SATISFIED, VerificationStatus.SATISFIED))
+        assertEquals(
+            "1 passed, 3 failed, 1 skipped",
+            tally(
+                VerificationStatus.SATISFIED, VerificationStatus.PARTIAL, VerificationStatus.NOT_FOUND,
+                VerificationStatus.VIOLATED, VerificationStatus.SKIPPED,
+            ),
+        )
+        assertEquals("2 errors", tally(VerificationStatus.ERROR, VerificationStatus.ERROR))
+        assertEquals("no contracts", tally())
     }
 
     @Test
@@ -127,6 +202,7 @@ class FormatterTest {
         assertEquals(1, root["exitCode"]!!.jsonPrimitive.int)
         assertEquals("violated", root["failOn"]!!.jsonPrimitive.content)
         assertEquals(1, root["summary"]!!.jsonObject["errors"]!!.jsonPrimitive.int)
+        assertEquals(0, root["summary"]!!.jsonObject["skipped"]!!.jsonPrimitive.int)
         assertEquals(report.stats.durationMs.toInt(), root["stats"]!!.jsonObject["durationMs"]!!.jsonPrimitive.int)
         assertEquals("warning", root["lint"]!!.jsonArray.single().jsonObject["severity"]!!.jsonPrimitive.content)
         val jsonReport = root["reports"]!!.jsonArray.single().jsonObject

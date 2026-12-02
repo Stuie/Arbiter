@@ -99,8 +99,8 @@ object ExpectedVerdictsParser {
         val statuses = names.map { name ->
             val status = parseStatus(name)
                 ?: throw problem(file, node, "'$path': unknown status '$name' (use satisfied, partial, not_found or violated)")
-            if (status == VerificationStatus.ERROR) {
-                throw problem(file, node, "'$path': 'error' is never an acceptable verdict")
+            if (status == VerificationStatus.ERROR || status == VerificationStatus.SKIPPED) {
+                throw problem(file, node, "'$path': '${name.trim().lowercase()}' is never an acceptable verdict")
             }
             status
         }

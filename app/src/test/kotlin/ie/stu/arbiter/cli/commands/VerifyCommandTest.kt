@@ -1,5 +1,7 @@
 package ie.stu.arbiter.cli.commands
 
+import com.github.ajalt.clikt.testing.test
+import com.github.ajalt.mordant.rendering.AnsiLevel
 import ie.stu.arbiter.LlmConnectionException
 import ie.stu.arbiter.cli.CliTestSupport
 import ie.stu.arbiter.cli.CliTestSupport.Answer
@@ -41,13 +43,51 @@ class VerifyCommandTest {
         val result = cli(dir).run("verify")
 
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "Summary: 3/3 satisfied")
-        assertContains(result.stdout, "[OK] must_occur[0]: satisfied, high confidence")
-        assertContains(result.stdout, "Evidence: \"Mara found the forged letter under the bar\"")
-        assertContains(result.stdout, "Requirement: Mara finds the forged letter")
-        assertContains(result.stderr, "[1/3]")
+        assertContains(result.stdout, "1. Chapter 1   3 passed\n")
+        assertContains(result.stdout, "  PASS       Mara finds the forged letter\n")
+        assertFalse(result.stdout.contains("Mara found the forged letter under the bar"), "no evidence for passes unless verbose")
+        assertFalse(result.stdout.contains("\u001b"), "no colours when the output is not a terminal")
+        assertContains(result.stderr, "Checking Chapter 1 (3 contracts)")
         assertContains(result.stderr, "Project:")
-        assertFalse(result.stdout.contains("[1/3]"), "progress must not reach stdout")
+        assertFalse(result.stdout.contains("Checking"), "progress must not reach stdout")
+        assertFalse(result.stderr.contains("[1/3]"), "per-contract progress only with --verbose")
+
+        val verbose = cli(dir).run("--verbose", "verify")
+        assertContains(verbose.stdout, "\"Mara found the forged letter under the bar\"")
+        assertContains(verbose.stdout, "must_occur[0] in contracts")
+        assertContains(verbose.stderr, "[1/3]")
+    }
+
+    @Test
+    fun `color always colours the report, and never keeps it plain on a colour terminal`() {
+        project(dir)
+        val always = cli(dir).run("--color", "always", "verify")
+        assertEquals(0, always.statusCode, always.output)
+        assertContains(always.stdout, "\u001b[32mPASS")
+        assertContains(always.stdout, "\u001b[32m3 passed")
+
+        val auto = cli(dir).test(listOf("verify"), ansiLevel = AnsiLevel.TRUECOLOR)
+        assertContains(auto.stdout, "\u001b[32mPASS")
+        val never = cli(dir).test(listOf("--color", "never", "verify"), ansiLevel = AnsiLevel.TRUECOLOR)
+        assertFalse(never.stdout.contains("\u001b"), never.stdout)
+        assertFalse(never.stderr.contains("\u001b"), never.stderr)
+    }
+
+    @Test
+    fun `an unwritten chapter is skipped without asking the model and does not fail the run`() {
+        CliTestSupport.twoChapterProject(dir)
+        CliTestSupport.write(dir, "chapters/02/draft.md", "")
+        val llm = model()
+        val result = cli(dir, llm).run("verify")
+
+        assertEquals(0, result.statusCode, result.output)
+        assertContains(result.stdout, "1 skipped, not written yet\n  SKIPPED    Renick leaves the tavern\n")
+        assertContains(result.stdout, "Total: 1 passed, 1 skipped (2 contracts in 2 chapters)")
+        assertFalse(llm.requests.any { "Renick leaves the tavern" in it.user }, "the model is not asked about an unwritten chapter")
+
+        val root = json.parseToJsonElement(cli(dir).run("verify", "--format", "json").stdout).jsonObject
+        assertEquals(1, root["summary"]!!.jsonObject["skipped"]!!.jsonPrimitive.int)
+        assertEquals(0, root["exitCode"]!!.jsonPrimitive.int)
     }
 
     @Test
@@ -68,7 +108,7 @@ class VerifyCommandTest {
         val evidence = decoded.results.first { it.contract.path.value == "must_occur[0]" }.evidence.single()
         assertTrue(evidence.verified)
         assertEquals(evidence.quote, evidence.span!!.substringOf(CliTestSupport.CHAPTER_TEXT.trimEnd()))
-        assertContains(result.stderr, "[3/3]")
+        assertContains(result.stderr, "Checking Chapter 1")
     }
 
     @Test
@@ -85,7 +125,7 @@ class VerifyCommandTest {
         }
         val violated = cli(dir, model(contradicted)).run("verify", "--no-cache", "--fail-on", "violated")
         assertEquals(1, violated.statusCode)
-        assertContains(violated.stdout, "[!!] must_occur[0]: violated")
+        assertContains(violated.stdout, "  VIOLATED   Mara finds the forged letter\n")
     }
 
     @Test
@@ -93,7 +133,8 @@ class VerifyCommandTest {
         project(dir, extraYaml = "verify:\n  fail_on: never\n")
         val result = cli(dir, model { Answer("not_addressed") }).run("verify")
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "0/3 satisfied")
+        assertContains(result.stdout, "1. Chapter 1   ")
+        assertFalse(result.stdout.contains("passed"), result.stdout)
     }
 
     @Test
@@ -153,9 +194,9 @@ class VerifyCommandTest {
         val result = cli(dir, llm).run("verify")
 
         assertEquals(3, result.statusCode, result.output)
-        assertContains(result.stdout, "INCOMPLETE: the model became unavailable: Ollama stopped answering")
-        assertContains(result.stdout, "[OK]")
-        assertContains(result.stderr, "was not verified: Ollama stopped answering")
+        assertContains(result.stdout, "  STOPPED  the model became unavailable: Ollama stopped answering")
+        assertContains(result.stdout, "  PASS ")
+        assertContains(result.stdout, "1 chapter not completely checked")
     }
 
     @Test
@@ -191,7 +232,7 @@ class VerifyCommandTest {
             "verify", "--draft", draft.toString(), "--contracts", contracts.toString(),
         )
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "Summary: 1/1 satisfied")
+        assertContains(result.stdout, "1 passed")
         assertContains(result.stderr, "legacy mode")
     }
 
@@ -201,7 +242,7 @@ class VerifyCommandTest {
         write(dir, "contracts.yaml", "must_occur:\n  - \"Mara finds the forged letter\"\n")
         val result = cli(dir).run("verify")
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "1/1 satisfied")
+        assertContains(result.stdout, "1 passed")
     }
 
     @Test
@@ -222,7 +263,7 @@ class VerifyCommandTest {
 
         val allowed = cli(dir).run("verify", "--allow-contract-errors")
         assertEquals(0, allowed.statusCode, allowed.output)
-        assertContains(allowed.stdout, "satisfied")
+        assertContains(allowed.stdout, "3 passed")
     }
 
     @Test
@@ -247,7 +288,7 @@ class VerifyCommandTest {
         val result = cli(dir).run("--quiet", "verify")
         assertEquals(0, result.statusCode)
         assertEquals("", result.stderr)
-        assertContains(result.stdout, "Summary:")
+        assertContains(result.stdout, "3 passed")
     }
 
     @Test
@@ -274,7 +315,7 @@ class VerifyCommandTest {
         assertTrue(first.requestCount > 0)
 
         val second = model()
-        val cached = cli(dir, second).run("verify")
+        val cached = cli(dir, second).run("--verbose", "verify")
         assertEquals(0, cached.statusCode, cached.output)
         assertEquals(0, second.requestCount, "the second run is served from the cache")
         assertContains(cached.stdout, "(cached)")
@@ -290,7 +331,9 @@ class VerifyCommandTest {
         CliTestSupport.twoChapterProject(dir)
         val text = cli(dir).run("verify")
         assertEquals(0, text.statusCode, text.output)
-        assertContains(text.stdout, "Total: 2 chapters")
+        assertContains(text.stdout, "Total: 2 passed (2 contracts in 2 chapters)")
+        assertContains(text.stderr, "Checking 1/2: ")
+        assertContains(text.stderr, "Checking 2/2: ")
 
         val jsonResult = cli(dir).run("verify", "--format", "json", "--no-cache")
         val root = json.parseToJsonElement(jsonResult.stdout).jsonObject
@@ -304,8 +347,8 @@ class VerifyCommandTest {
         val result = cli(dir, model { if (it == "must_occur[0]") Answer("partially_met", listOf("Mara found the forged letter")) else CliTestSupport.allMet(it) })
             .run("verify", "--problems-only", "--timings")
         assertEquals(1, result.statusCode)
-        assertContains(result.stdout, "[??] must_occur[0]: partial")
-        assertFalse(result.stdout.contains("[OK]"))
+        assertContains(result.stdout, "  PARTIAL    Mara finds the forged letter")
+        assertFalse(result.stdout.contains("PASS"))
         assertContains(result.stdout, "Time: ")
         assertContains(result.stdout, "fake fake-model, prompt")
     }
@@ -315,7 +358,7 @@ class VerifyCommandTest {
         val case = CliTestSupport.copyTree(CliTestSupport.corpus().resolve("alice-ch01-neo"), dir.resolve("neo"))
         val result = cli(case, model { if (it.startsWith("must_not")) Answer("absent") else Answer("fully_met") }).run("verify", "--fail-on", "never")
         assertEquals(0, result.statusCode, result.output)
-        assertContains(result.stdout, "Reminder: 2 placeholders still in this chapter")
+        assertContains(result.stdout, "  ! 2 placeholders left in this chapter")
 
         val jsonResult = cli(case, model { Answer("fully_met") }).run("verify", "--format", "json", "--fail-on", "never", "--no-cache")
         val report = json.parseToJsonElement(jsonResult.stdout).jsonObject["reports"]!!.jsonArray.single().jsonObject

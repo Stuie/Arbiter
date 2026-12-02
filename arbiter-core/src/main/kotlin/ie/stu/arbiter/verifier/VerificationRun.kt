@@ -54,6 +54,7 @@ internal class VerificationRun(
 
     private var emitted = 0
     private var cacheHits = 0
+    private var skipped = 0
     private var llmCalls = 0
     private var promptTokens: Long? = null
     private var outputTokens: Long? = null
@@ -72,6 +73,16 @@ internal class VerificationRun(
     suspend fun execute() {
         out.emit(VerificationEvent.Started(ref, total))
         if (total == 0) {
+            out.emit(VerificationEvent.Completed(ref, report()))
+            return
+        }
+        if (chapter.text.isBlank()) {
+            // An unwritten chapter: there is nothing to judge, so no model is asked and nothing is cached
+            // (decision 0915). Its contracts wait, as SKIPPED, until the chapter has text.
+            for (i in list.indices) {
+                skipped++
+                record(i, VerificationResult.skipped(list[i]), fresh = false)
+            }
             out.emit(VerificationEvent.Completed(ref, report()))
             return
         }
@@ -316,7 +327,7 @@ internal class VerificationRun(
             summary = VerificationSummary.fromResults(done),
             stats = RunStats(
                 cacheHits = cacheHits,
-                cacheMisses = total - cacheHits,
+                cacheMisses = total - cacheHits - skipped,
                 llmCalls = llmCalls,
                 promptTokens = promptTokens,
                 outputTokens = outputTokens,

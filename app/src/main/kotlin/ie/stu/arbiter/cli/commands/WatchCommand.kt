@@ -18,7 +18,6 @@ import ie.stu.arbiter.cli.ReportOptions
 import ie.stu.arbiter.cli.VerifyRunOptions
 import ie.stu.arbiter.cli.output.TextFormatter
 import ie.stu.arbiter.cli.output.WatchPrinter
-import ie.stu.arbiter.contracts.Severity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -62,13 +61,11 @@ class WatchCommand(env: CliEnvironment) : ArbiterCommand("watch", env) {
         try {
             val selected = arbiter.selectChapters(chapters)
             val ids = if (chapters.isEmpty()) null else selected.map { it.id }
-            arbiter.lint().filter { it.severity != Severity.INFO || console.verbose }.forEach {
-                if (it.severity == Severity.ERROR) console.always(it.render()) else console.note(it.render())
-            }
+            printLint(arbiter.lint())
             preflight(arbiter)?.let { return it }
 
             val printer = WatchPrinter(
-                console, report.format, TextFormatter(report.timings, report.problemsOnly), env.clock,
+                console, report.format, TextFormatter(console.style, console.verbose, report.timings, report.problemsOnly), env.clock,
                 placeholders = { refs -> Placeholders.count(arbiter, refs) },
             )
             val settings = WatchSettings(debounce = debounce.milliseconds, polling = poll, watcher = env.watcherFactory)
