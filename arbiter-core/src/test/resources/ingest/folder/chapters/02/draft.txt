@@ -1,0 +1,5 @@
+Plain text chapter with *asterisks* kept.
+
+***
+
+After the break.
