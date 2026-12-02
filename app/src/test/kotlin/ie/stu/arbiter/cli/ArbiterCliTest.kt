@@ -7,6 +7,7 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class ArbiterCliTest {
 
@@ -23,6 +24,14 @@ class ArbiterCliTest {
         listOf("verify", "watch", "chapters", "show", "contracts", "init", "doctor", "eval").forEach {
             assertContains(result.stdout, "  $it ")
         }
+    }
+
+    @Test
+    fun `eval does not offer --no-cache, which it would ignore`() {
+        val help = cli(dir).run("eval", "--help").stdout
+        assertContains(help, "--strategy")
+        assertFalse(help.contains("--no-cache"), help)
+        assertContains(cli(dir).run("verify", "--help").stdout, "--no-cache")
     }
 
     @Test

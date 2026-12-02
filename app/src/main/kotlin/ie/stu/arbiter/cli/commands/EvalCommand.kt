@@ -13,7 +13,7 @@ import ie.stu.arbiter.cli.ArbiterCommand
 import ie.stu.arbiter.cli.BackendOptions
 import ie.stu.arbiter.cli.CliEnvironment
 import ie.stu.arbiter.cli.ExitCodes
-import ie.stu.arbiter.cli.VerifyRunOptions
+import ie.stu.arbiter.cli.StrategyOptions
 import ie.stu.arbiter.cli.output.EvalProgress
 import ie.stu.arbiter.cli.output.OutputFormat
 import ie.stu.arbiter.eval.EvalCorpus
@@ -45,7 +45,9 @@ class EvalCommand(env: CliEnvironment) : ArbiterCommand("eval", env) {
         "Measure how well a model and prompt reach the expected verdicts on the evaluation corpus.\n\n" +
             "Each case in the corpus is a public-domain chapter with contracts and the verdicts a careful reader " +
             "would give. The report shows pass rates by case, category and tag, a confusion matrix, evidence and " +
-            "timing. The cache is never used. Exit status 0 when the eval ran, whatever the pass rate."
+            "timing. The cache is never used.\n\n" +
+            "Exit status: 0 when the eval ran, whatever the pass rate; 2 when a case could not be loaded; 3 when " +
+            "the model backend cannot be used."
 
     private val cases: List<String> by argument("CASE", help = "Cases to run (folder names); all when omitted").multiple()
 
@@ -60,7 +62,7 @@ class EvalCommand(env: CliEnvironment) : ArbiterCommand("eval", env) {
     private val showPassing: Boolean by option("--show-passing", help = "List the trials that passed as well as the failures").flag()
 
     private val format: OutputFormat by formatOption()
-    private val run by VerifyRunOptions()
+    private val run by StrategyOptions()
     private val backend by BackendOptions()
 
     override suspend fun execute(): Int {

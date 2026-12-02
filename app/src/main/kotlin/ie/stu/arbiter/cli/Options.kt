@@ -51,17 +51,12 @@ class BackendOptions : OptionGroup("Model options") {
     fun applyTo(project: Project): Project = project.copy(config = project.config.copy(llm = applyTo(project.config.llm)))
 }
 
-/** `--strategy`: override `verify.strategy` for one run. */
-class VerifyRunOptions : OptionGroup("Verification options") {
+/** `--strategy`: override `verify.strategy` for one run. `eval` uses this group alone (it never uses the cache). */
+open class StrategyOptions : OptionGroup("Verification options") {
     val strategy: VerificationStrategy? by option(
         "--strategy",
         help = "batched: several contracts per model call (default); single: one contract per call",
     ).choice("batched" to VerificationStrategy.BATCHED, "single" to VerificationStrategy.SINGLE)
-
-    val noCache: Boolean by option(
-        "--no-cache",
-        help = "Ignore cached results and ask the model about every contract again (new results are not saved)",
-    ).flag()
 
     /** [project] with the strategy override applied to its `verify` section. */
     fun applyTo(project: Project): Project = project.copy(config = applyTo(project.config))
@@ -69,6 +64,14 @@ class VerifyRunOptions : OptionGroup("Verification options") {
     /** [config] with the strategy override applied to its `verify` section. */
     fun applyTo(config: ProjectConfig): ProjectConfig =
         strategy?.let { config.copy(verify = config.verify.copy(strategy = it)) } ?: config
+}
+
+/** `--strategy` and `--no-cache`, for the commands that use the result cache (`verify`, `watch`). */
+class VerifyRunOptions : StrategyOptions() {
+    val noCache: Boolean by option(
+        "--no-cache",
+        help = "Ignore cached results and ask the model about every contract again (new results are not saved)",
+    ).flag()
 
     /** The verification options for [config] with `--no-cache` applied. */
     fun verifyOptions(config: ProjectConfig): VerifyOptions =
