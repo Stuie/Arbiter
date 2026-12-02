@@ -2,22 +2,20 @@ plugins {
     id("buildsrc.convention.kotlin-jvm")
     alias(libs.plugins.kotlinPluginSerialization)
     application
-    id("com.gradleup.shadow") version "9.0.0-beta12"
+    alias(libs.plugins.shadow)
 }
 
 dependencies {
-    // Core library
+    // Core library (exposes kotlinx-serialization-json and kotlinx-coroutines as API dependencies)
     implementation(project(":arbiter-core"))
-    implementation(project(":utils"))
-
-    // Kotlinx ecosystem
-    implementation(libs.bundles.kotlinxEcosystem)
 
     // CLI parsing
     implementation(libs.clikt)
 
     // Testing
     testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinxCoroutinesTest)
+    testImplementation(testFixtures(project(":arbiter-core")))
 }
 
 application {
@@ -30,6 +28,15 @@ tasks.shadowJar {
     archiveClassifier.set("")  // No "-all" suffix
     archiveVersion.set("")     // No version in filename
     // Result: arbiter.jar
+
+    manifest {
+        attributes(
+            "Implementation-Title" to "Arbiter",
+            "Implementation-Version" to project.version.toString(),
+            // Clikt's terminal detection loads JNA; allow it so JDK 24+ doesn't print restricted-method warnings.
+            "Enable-Native-Access" to "ALL-UNNAMED",
+        )
+    }
 }
 
 // Native executable with bundled JRE
@@ -38,6 +45,7 @@ tasks.register<Exec>("jpackage") {
 
     val inputDir = layout.buildDirectory.dir("libs")
     val outputDir = layout.buildDirectory.dir("dist")
+    val appVersion = project.version.toString()
 
     doFirst {
         // Clean previous output - delete the arbiter subdirectory
@@ -59,7 +67,7 @@ tasks.register<Exec>("jpackage") {
         "--input", inputDir.get().asFile.absolutePath,
         "--main-jar", "arbiter.jar",
         "--name", "arbiter",
-        "--app-version", "1.0.0",
+        "--app-version", appVersion,
         "--dest", outputDir.get().asFile.absolutePath,
         "--type", "app-image"
     )
