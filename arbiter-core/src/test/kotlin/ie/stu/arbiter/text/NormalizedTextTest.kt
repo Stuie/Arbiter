@@ -96,10 +96,10 @@ class NormalizedTextTest {
     }
 
     @Test
-    fun `property - BasicTextNormalizer spans always slice valid substrings`() {
+    fun `property - TypographicNormalizer spans always slice valid substrings`() {
         val alphabet = "ab \n\t “”XY.'"
         val random = Random(1234)
-        val normalizer = BasicTextNormalizer()
+        val normalizer = TypographicNormalizer()
         repeat(500) {
             val original = String(CharArray(random.nextInt(0, 30)) { alphabet[random.nextInt(alphabet.length)] })
             val nt = normalizer.normalize(original)
@@ -123,15 +123,15 @@ class NormalizedTextTest {
     }
 
     @Test
-    fun `BasicTextNormalizer folds case, quotes and whitespace`() {
-        val nt = BasicTextNormalizer().normalize("  “Hello,”  she\nsaid’s  ")
+    fun `TypographicNormalizer folds case, quotes and whitespace`() {
+        val nt = TypographicNormalizer().normalize("  “Hello,”  she\nsaid’s  ")
         assertEquals("\"hello,\" she said's", nt.normalized)
     }
 
     @Test
-    fun `SimpleQuoteLocator finds quotes despite typography, case and line breaks`() {
+    fun `TolerantQuoteLocator finds quotes despite typography, case and line breaks`() {
         val text = "Mara looked up.\n\n“You’re late,” she said.\nThe caravan had gone."
-        val locator = SimpleQuoteLocator()
+        val locator = TolerantQuoteLocator()
 
         val span = locator.locate("\"you're LATE,\" she said. The caravan", text)!!
 
@@ -139,8 +139,8 @@ class NormalizedTextTest {
     }
 
     @Test
-    fun `SimpleQuoteLocator returns null for absent or blank quotes`() {
-        val locator = SimpleQuoteLocator()
+    fun `TolerantQuoteLocator returns null for absent or blank quotes`() {
+        val locator = TolerantQuoteLocator()
         assertNull(locator.locate("not in the text", "Some text."))
         assertNull(locator.locate("   ", "Some text."))
     }

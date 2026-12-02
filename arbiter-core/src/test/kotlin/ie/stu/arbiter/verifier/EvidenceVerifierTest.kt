@@ -10,7 +10,7 @@ import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.testing.TestChapters
 import ie.stu.arbiter.testing.TestContracts
 import ie.stu.arbiter.text.QuoteLocator
-import ie.stu.arbiter.text.SimpleQuoteLocator
+import ie.stu.arbiter.text.TolerantQuoteLocator
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -21,7 +21,7 @@ class EvidenceVerifierTest {
 
     private val chapter = TestChapters.chapter()
     private val whole = ScopedText.whole(chapter)
-    private val verifier = EvidenceVerifier(SimpleQuoteLocator())
+    private val verifier = EvidenceVerifier(TolerantQuoteLocator())
 
     private fun result(
         status: VerificationStatus,

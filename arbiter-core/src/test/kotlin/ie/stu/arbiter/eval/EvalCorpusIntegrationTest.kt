@@ -1,11 +1,9 @@
 package ie.stu.arbiter.eval
 
-import ie.stu.arbiter.ConfigException
 import ie.stu.arbiter.contracts.Severity
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.project.SourceType
 import kotlinx.coroutines.test.runTest
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import kotlin.test.assertEquals
@@ -16,10 +14,9 @@ import kotlin.test.assertTrue
  * Loads every corpus case through the project's real factories ([CaseSourceFactory.PROJECT]), exactly as
  * `arbiter eval` will, and checks the result against `expected.yaml` (decision 0706).
  *
- * On a branch where `ManuscriptSources.create`/`ContractSources.create` are still the Phase 1 stand-ins (FILE
- * source and a single legacy YAML file only), a case whose source or contracts are "not supported yet" is
- * **skipped**, not failed. Once the ingest and contracts workstreams are merged these tests run, and any
- * disagreement between the real parsers and the corpus (for example a different Markdown path scheme) fails.
+ * Any disagreement between the real ingest and contract parsers and the corpus (for example a different Markdown
+ * path scheme) fails. Before integration these cases were skipped while the Phase 1 stand-ins rejected contract
+ * directories and Neo sources; that escape hatch was removed at integration (decision 0800).
  */
 class EvalCorpusIntegrationTest {
 
@@ -28,12 +25,7 @@ class EvalCorpusIntegrationTest {
         EvalCorpus.loadAll(CorpusLocation.corpusDir).map { case -> DynamicTest.dynamicTest(case.name) { check(case) } }
 
     private fun check(case: EvalCase) {
-        val sources = try {
-            CaseSourceFactory.PROJECT.create(case)
-        } catch (e: ConfigException) {
-            assumeTrue(!isStandIn(e), "skipped until integration: ${e.message}")
-            throw e
-        }
+        val sources = CaseSourceFactory.PROJECT.create(case)
         val ref = ChapterSelector.select(sources.manuscript.chapters(), case.manifest.chapter, case.name)
         val chapter = sources.manuscript.load(ref.id)
         val contracts = sources.contracts.contractsFor(chapter)
@@ -69,8 +61,6 @@ class EvalCorpusIntegrationTest {
             assertEquals(Metrics.of(case.expected.size, 0, 0), report.overall, "${case.name}: ${report.warnings}")
         }
     }
-
-    private fun isStandIn(e: ConfigException) = e.message?.contains("not supported yet") == true
 
     private fun normalize(s: String) = s.replace(Regex("\\s+"), " ").trim()
 }

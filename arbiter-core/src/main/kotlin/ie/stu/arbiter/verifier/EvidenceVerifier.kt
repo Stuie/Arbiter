@@ -44,9 +44,11 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
     /**
      * The span of [quote] within [scope], in chapter coordinates, or null when it is not there.
      *
-     * The quote is tried as written, then (if at least [MIN_TRIMMED_LENGTH] characters remain) without
-     * surrounding quotation marks and without leading/trailing ellipses, which models often add around a passage.
-     * Each variant is a substring of the quote, so these retries can only shrink the match, never invent one.
+     * The quote is tried as written, then without surrounding quotation marks and without leading/trailing
+     * ellipses, which models often add around a passage. Each variant is a substring of the quote, so these retries
+     * can only shrink the match, never invent one. A quote that is only such marks around a core shorter than
+     * [MIN_TRIMMED_LENGTH] is not searched at all (not even as written, because a tolerant [QuoteLocator] strips the
+     * marks itself and would match the tiny core anywhere; decision 0801).
      */
     fun locate(quote: String, scope: ScopedText): TextSpan? {
         for (candidate in candidates(quote)) {
@@ -58,7 +60,6 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
 
     private fun candidates(quote: String): List<String> {
         val original = quote.trim()
-        val result = mutableListOf(original)
         var trimmed = original
         while (true) {
             val next = trimmed.trim()
@@ -70,8 +71,11 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
             if (next == trimmed) break
             trimmed = next
         }
-        if (trimmed != original && trimmed.length >= MIN_TRIMMED_LENGTH) result += trimmed
-        return result
+        return when {
+            trimmed == original -> listOf(original)
+            trimmed.length < MIN_TRIMMED_LENGTH -> emptyList()
+            else -> listOf(original, trimmed)
+        }
     }
 
     private fun String.removeSurroundingQuotes(): String {

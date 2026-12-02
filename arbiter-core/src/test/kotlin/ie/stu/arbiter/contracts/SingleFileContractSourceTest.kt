@@ -106,13 +106,6 @@ class SingleFileContractSourceTest {
     }
 
     @Test
-    fun `the Phase 1 name still works`() {
-        val file = dir.resolve("contracts.yaml").apply { writeText("must_occur:\n  - \"x\"\n") }
-        val source: YamlFileContractSource = YamlFileContractSource(file)
-        assertEquals(1, source.contractsFor(chapter).contracts.size)
-    }
-
-    @Test
     fun `default affectedChapters is null for watched files and empty otherwise`() {
         val file = dir.resolve("c.yaml")
         val source = object : ContractSource {

@@ -1,6 +1,6 @@
 package ie.stu.arbiter
 
-import ie.stu.arbiter.contracts.YamlFileContractSource
+import ie.stu.arbiter.contracts.SingleFileContractSource
 import ie.stu.arbiter.ingest.SingleFileSource
 import ie.stu.arbiter.llm.LlmDescriptor
 import ie.stu.arbiter.model.VerificationStatus
@@ -42,7 +42,7 @@ class ArbiterTest {
                 """{"id":"c2","quotes":["The caravan had already gone"],"verdict":"partially_met","confidence":"medium","note":"implied"}""" +
                 """]}""",
         )
-        val arbiter = Arbiter(SingleFileSource(draft), YamlFileContractSource(contractsFile), llm)
+        val arbiter = Arbiter(SingleFileSource(draft), SingleFileContractSource(contractsFile), llm)
 
         val events = arbiter.verify().toList()
 
@@ -63,7 +63,7 @@ class ArbiterTest {
     fun `stops after a failed chapter`() = runTest {
         val (draft, contractsFile) = files()
         val llm = FakeLlmClient().enqueueError(LlmConnectionException("down"))
-        val arbiter = Arbiter(SingleFileSource(draft), YamlFileContractSource(contractsFile), llm)
+        val arbiter = Arbiter(SingleFileSource(draft), SingleFileContractSource(contractsFile), llm)
 
         val events = arbiter.verify(listOf("draft", "draft")).toList()
 

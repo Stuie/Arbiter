@@ -5,10 +5,10 @@ import ie.stu.arbiter.cache.TextHasher
 import ie.stu.arbiter.contracts.ContractSet
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.llm.LlmClient
-import ie.stu.arbiter.text.BasicTextNormalizer
 import ie.stu.arbiter.text.QuoteLocator
-import ie.stu.arbiter.text.SimpleQuoteLocator
 import ie.stu.arbiter.text.TextNormalizer
+import ie.stu.arbiter.text.TolerantQuoteLocator
+import ie.stu.arbiter.text.TypographicNormalizer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.time.Clock
@@ -34,15 +34,15 @@ import java.time.Clock
  *
  * @param llm the model client.
  * @param cache where results are cached; null for no caching.
- * @param normalizer normalizes text for cache hashes (ING's typographic normalizer in production).
- * @param quoteLocator locates evidence quotes (ING's tolerant locator in production).
+ * @param normalizer normalizes text for cache hashes ([TypographicNormalizer] by default; decision 0204).
+ * @param quoteLocator locates evidence quotes ([TolerantQuoteLocator] over [normalizer] by default; decision 0205).
  * @param clock timestamps cache entries.
  */
 class DefaultChapterVerifier(
     private val llm: LlmClient,
     private val cache: CacheStore? = null,
-    normalizer: TextNormalizer = BasicTextNormalizer(),
-    quoteLocator: QuoteLocator = SimpleQuoteLocator(normalizer),
+    normalizer: TextNormalizer = TypographicNormalizer(),
+    quoteLocator: QuoteLocator = TolerantQuoteLocator(normalizer),
     private val clock: Clock = Clock.systemUTC(),
 ) : ChapterVerifier {
 

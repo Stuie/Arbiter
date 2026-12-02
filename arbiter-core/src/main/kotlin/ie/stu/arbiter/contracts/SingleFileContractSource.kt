@@ -38,9 +38,3 @@ class SingleFileContractSource(
     override fun affectedChapters(changedFile: Path, chapters: List<ChapterRef>): Set<String> =
         if (watchTargets().any { it.matches(changedFile) }) chapters.map { it.id }.toSet() else emptySet()
 }
-
-/**
- * The Phase 1 name of [SingleFileContractSource], kept so existing callers compile. It now reads Markdown
- * checklists too (by extension). The integrator may remove it once nothing uses it.
- */
-typealias YamlFileContractSource = SingleFileContractSource

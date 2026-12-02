@@ -4,7 +4,7 @@ import ie.stu.arbiter.SourceException
 import ie.stu.arbiter.contracts.ContractSet
 import ie.stu.arbiter.contracts.ContractSource
 import ie.stu.arbiter.contracts.ContractWarning
-import ie.stu.arbiter.contracts.YamlFileContractSource
+import ie.stu.arbiter.contracts.SingleFileContractSource
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.ingest.ManuscriptSource
@@ -162,7 +162,7 @@ class ChangeRouterTest {
     fun `with the legacy single-file sources, the draft and its contracts both map to the chapter`() {
         val draft = tmp.resolve("draft.md").also { Files.writeString(it, "Text.") }
         val yaml = tmp.resolve("contracts.yaml").also { Files.writeString(it, "must_occur:\n  - \"Something\"\n") }
-        val legacy = ChangeRouter(SingleFileSource(draft), YamlFileContractSource(yaml))
+        val legacy = ChangeRouter(SingleFileSource(draft), SingleFileContractSource(yaml))
 
         assertEquals(AffectedChapters.Only(setOf("draft")), legacy.route(changed(draft.norm())))
         assertEquals(AffectedChapters.Only(setOf("draft")), legacy.route(changed(yaml.norm())))

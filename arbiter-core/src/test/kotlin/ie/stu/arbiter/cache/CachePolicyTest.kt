@@ -8,10 +8,10 @@ import ie.stu.arbiter.model.ContractScope
 import ie.stu.arbiter.model.TextSpan
 import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.testing.TestContracts
-import ie.stu.arbiter.text.BasicTextNormalizer
 import ie.stu.arbiter.text.NormalizedText
-import ie.stu.arbiter.text.SimpleQuoteLocator
 import ie.stu.arbiter.text.TextNormalizer
+import ie.stu.arbiter.text.TolerantQuoteLocator
+import ie.stu.arbiter.text.TypographicNormalizer
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import kotlin.test.Test
@@ -24,8 +24,8 @@ import kotlin.test.assertTrue
 class CachePolicyTest {
 
     private val llm = LlmDescriptor("ollama", "gpt-oss:20b", null)
-    private val hasher = TextHasher(BasicTextNormalizer())
-    private val locator = SimpleQuoteLocator()
+    private val hasher = TextHasher(TypographicNormalizer())
+    private val locator = TolerantQuoteLocator()
 
     private val quote = "the forged letter folded inside his coat"
     private val oldText = "Renick rode north with $quote."
@@ -106,7 +106,7 @@ class CachePolicyTest {
 
         val oneOfTwoGone = entry(
             c, VerificationStatus.SATISFIED,
-            quotes = listOf(CachedQuote(quote, true), CachedQuote("$quote.", true)),
+            quotes = listOf(CachedQuote(quote, true), CachedQuote("the letter burned in the grate", true)),
         )
         assertEquals(CacheDecision.Miss(MissReason.EVIDENCE_GONE), decide(oneOfTwoGone, c, newText), "every quote must still locate")
     }

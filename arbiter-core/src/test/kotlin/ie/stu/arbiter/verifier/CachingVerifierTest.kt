@@ -23,7 +23,7 @@ import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.testing.FakeLlmClient
 import ie.stu.arbiter.testing.TestChapters
 import ie.stu.arbiter.testing.TestContracts
-import ie.stu.arbiter.text.BasicTextNormalizer
+import ie.stu.arbiter.text.TypographicNormalizer
 import ie.stu.arbiter.verifier.Replies.answer
 import ie.stu.arbiter.verifier.Replies.item
 import ie.stu.arbiter.verifier.Replies.results
@@ -224,7 +224,7 @@ class CachingVerifierTest {
         val contract = everyCategory.contracts[1]
         assertEquals(CacheKeys.fingerprint(contract, llm.descriptor, PromptBuilder.PROMPT_VERSION), entry.fingerprint)
         assertEquals(CacheFingerprint(entry.fingerprint.contract, "fake/fake-model", PromptBuilder.PROMPT_VERSION), entry.fingerprint)
-        assertEquals(TextHasher(BasicTextNormalizer()).hash(chapter.text), entry.textHash)
+        assertEquals(TextHasher(TypographicNormalizer()).hash(chapter.text), entry.textHash)
         assertEquals(VerificationStatus.SATISFIED, entry.status)
         assertEquals(listOf(quote), entry.evidence.map { it.quote })
         assertTrue(entry.evidence.all { it.verified })
@@ -446,7 +446,7 @@ class CachingVerifierTest {
                 entries = mapOf(
                     "must_occur[0]" to CacheEntry(
                         CacheKeys.fingerprint(contract, llm.descriptor, PromptBuilder.PROMPT_VERSION),
-                        TextHasher(BasicTextNormalizer()).hash(chapter.text),
+                        TextHasher(TypographicNormalizer()).hash(chapter.text),
                         VerificationStatus.ERROR,
                         Confidence.LOW,
                     ),
