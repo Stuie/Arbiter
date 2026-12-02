@@ -11,6 +11,7 @@ kaml = "0.72.0"
 clikt = "5.0.3"
 jsoup = "1.24.1"
 shadow = "9.6.1"
+slf4j = "2.0.20"
 
 [libraries]
 kotlinGradlePlugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -30,6 +31,9 @@ kaml = { module = "com.charleskorn.kaml:kaml", version.ref = "kaml" }
 
 # HTML/XML parsing (Neo chapter HTML, .docx document.xml, ingest element rules)
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
+
+# Logging: Ktor logs through SLF4J; the CLI binds the no-op provider so nothing is printed
+slf4jNop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 
 # CLI
 clikt = { module = "com.github.ajalt.clikt:clikt", version.ref = "clikt" }

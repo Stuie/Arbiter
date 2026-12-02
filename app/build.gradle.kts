@@ -12,6 +12,9 @@ dependencies {
     // CLI parsing
     implementation(libs.clikt)
 
+    // Silence SLF4J's "no providers" warning from Ktor (the CLI reports errors itself)
+    runtimeOnly(libs.slf4jNop)
+
     // Testing
     testImplementation(kotlin("test"))
     testImplementation(libs.kotlinxCoroutinesTest)
