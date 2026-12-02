@@ -115,7 +115,7 @@ Text and JSON renderings are produced by `EvalReportFormat`. The JSON schema is 
 
 ## Running
 
-**From the CLI** (the command arrives with the Phase 3 CLI; plan §5):
+**From the CLI** (run from the repository root, with the model running; see `docs/USER_GUIDE.md`, "Measuring a model: eval"):
 
 ```bash
 arbiter eval                               # every case in eval/corpus

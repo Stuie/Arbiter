@@ -1,171 +1,136 @@
 # Arbiter
 
-A command-line tool for verifying that prose chapters fulfill their narrative contracts.
+A command-line tool that checks whether prose chapters fulfil their narrative contracts.
 
 ## Purpose
 
-Arbiter reads a chapter draft (markdown) and a contracts file (YAML), then uses a local LLM to verify whether the prose satisfies the stated requirements. It is designed for authors who want structured, verifiable goals for each chapter of a larger work.
+Arbiter reads a manuscript (a Neo library, a folder of chapter folders, one Markdown/text file per chapter, or one Markdown/text/Word manuscript split at its headings), reads each chapter's contracts (Markdown checklists or YAML), and asks a language model whether the prose satisfies each one. It reports a status, a confidence, the quoted evidence (each quote checked against the text), and notes.
 
-Arbiter is not authoritative—it flags confidence levels and provides evidence for its assessments. The author makes final decisions.
+Arbiter is not authoritative. It flags confidence and shows evidence; the author decides.
 
-## Technical Stack
+Writers' documentation: [README.md](README.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Design decisions: [docs/decisions/](docs/decisions/README.md). The v2 plan and findings (F01–F39): [docs/plan/IMPROVEMENT_PLAN.md](docs/plan/IMPROVEMENT_PLAN.md).
 
-- **Language**: Kotlin (JVM)
-- **Build**: Gradle with Kotlin DSL
-- **LLM Backend**: Ollama (local), specifically GPT OSS 20B
-- **Dependencies**:
-    - `kaml` or `kotlinx-serialization` for YAML parsing
-    - `ktor-client` or `java.net.http` for HTTP calls to Ollama
+## Ground rules
 
-## Directory Structure (for a novel project using Arbiter)
+- **Never read, copy or modify the owner's real Neo data** (`~/Documents/NEO Library`, `%APPDATA%\NEO`). Tests and evals use the synthetic libraries in `arbiter-core/src/test/resources/ingest/neo-library/` and `eval/corpus/alice-ch01-neo/neo-library/`.
+- **Sources are read-only.** No code opens a manuscript or Neo file for writing. The cache never goes inside a Neo library (decision 0803), and `arbiter init` refuses to write there.
+- **Never pull, delete, copy or reconfigure Ollama models**, and never change Ollama's settings. Live model runs happen through `arbiter verify`, `arbiter eval` and the few live tests gated behind `./gradlew test -Parbiter.liveLlm=true`; a plain `./gradlew build` never calls a model.
+- **The core never prints.** Nothing under `arbiter-core/src/main` calls `println`, `System.out` or `System.err`. It reports through return values, `Flow` events, warnings and exceptions. Only the `app` module writes to the console.
+- **API keys come only from environment variables** (decision 0010). They are never written to config, cache, reports or logs.
+- **Record non-obvious choices** as `docs/decisions/NNNN-title.md` (template and number ranges in the index), with status Proposed.
+
+## Technical stack
+
+- Kotlin 2.2 on the JVM, toolchain 21. Gradle with the Kotlin DSL, a version catalog (`gradle/libs.versions.toml`) and a convention plugin (`buildSrc`).
+- kotlinx-serialization (JSON), kotlinx-coroutines (`Flow` for progress and watch events), kaml (YAML), Ktor client CIO (HTTP), jsoup (Neo HTML and `.docx` XML).
+- Clikt 5 (with Mordant) for the CLI. The Shadow plugin builds one fat jar.
+
+## Modules and packages
+
 ```
-my-novel/
-├── chapters/
-│   ├── 01/
-│   │   ├── draft.md          # The prose
-│   │   ├── contracts.yaml    # Requirements for this chapter
-│   │   └── resources/        # Optional: images, reference material
-│   ├── 02/
-│   │   ├── draft.md
-│   │   └── contracts.yaml
-│   └── ...
-└── notes/
-    └── ...
-```
-
-## File Formats
-
-### draft.md
-
-Plain markdown prose. No special annotations required (annotations may be supported later for explicit contract fulfillment markers).
-
-### contracts.yaml
-
-Structured requirements the chapter must fulfill. Top-level keys:
-```yaml
-must_establish:
-  # Things that must be introduced or made clear to the reader
-  protagonist:
-    - name: "Character's name introduced"
-    - trait: "Description of trait to establish"
-  world:
-    - detail: "Specific worldbuilding element"
-
-must_occur:
-  # Events or beats that must happen in the chapter
-  - "Description of event or plot beat"
-  - "Another required occurrence"
-
-must_achieve:
-  # Craft-level goals
-  - hook: "First line earns the second"
-  - pov_grounding: "World filtered through character perspective"
-
-must_not:
-  # Constraints and anti-patterns to avoid
-  - exposition_dump: "No unfiltered blocks of world history"
-  - "Other constraint description"
-
-state_after:
-  # Expected state at chapter end (for continuity tracking)
-  character_name:
-    location: "Where they are"
-    knowledge:
-      - "What they know"
-    emotional_state: "How they feel"
+arbiter-core/                      the library; no console I/O
+  src/main/kotlin/ie/stu/arbiter/
+    Arbiter.kt                     facade: open(project), chapters, load, contracts, lint, verify, watch, doctor, health, close
+    ChapterSelectors.kt            selectChapters: id, order number or title
+    Doctor.kt, DoctorReport.kt     setup checks (decision 0806)
+    WatchEvent.kt                  watch-mode events (decision 0805)
+    ArbiterExceptions.kt           ArbiterException hierarchy; isBackendUnavailable
+    project/                       ProjectConfig (arbiter.yaml), ProjectConfigParser, ProjectLoader, IngestConfig, NeoLibraryGuard
+    ingest/                        ManuscriptSource implementations: SingleFile, Folder, MarkdownManuscript, DocxManuscript, NeoLibrary
+      pipeline/                    IngestPipeline, presets, rules, ChapterSplitter, block extraction, note anchors
+      neo/  docx/                  Neo library/book/chapter readers; .docx reader
+    contracts/                     YAML and Markdown parsers, contracts directory, folder files, outline cards, merger, linter
+    model/                         Contract, ContractPath, VerificationResult, Evidence, TextSpan, ChapterVerificationReport
+    text/                          TypographicNormalizer, TolerantQuoteLocator, ApproximateMatcher
+    verifier/                      DefaultChapterVerifier, BatchPlanner, PromptBuilder (PROMPT_VERSION), ResponseParser, EvidenceVerifier, VerificationEvent
+    llm/                           LlmClient; OllamaClient, OpenAiCompatibleClient, AnthropicClient; LlmClients.create; retries, context sizing, token estimates
+    cache/                         ChapterCache, CachePolicy, JsonDirectoryCacheStore (.arbiter/cache)
+    watch/                         FileWatcher (native and polling), debounce, ChangeRouter
+    eval/                          EvalCorpus, EvalRunner, scoring, EvalReportFormat
+  src/testFixtures/kotlin/ie/stu/arbiter/testing/
+                                   FakeLlmClient, TestChapters, TestContracts, TestReports
+app/                               the CLI
+  src/main/kotlin/ie/stu/arbiter/cli/
+    App.kt                         main: stream charsets, CliEnvironment.system(), ArbiterCli.execute, exit code
+    ArbiterCli.kt                  root command and global options (--config, --debug, --quiet, --verbose, --version)
+    ArbiterCommand.kt              base class: project loading, pre-flight health check, error -> message + exit code
+    CliEnvironment.kt              injectable working dir, LLM factory, ProjectLoader, watcher factory, clock (for tests)
+    Console.kt, ExitCodes.kt, Options.kt, Placeholders.kt
+    commands/                      verify, watch, chapters, show, contracts, init, doctor, eval
+    output/                        TextFormatter, JsonOutput, ProgressPrinter, WatchPrinter, EvalProgress, TextFolding, VerifyRun
+eval/corpus/                       public-domain evaluation cases (each an Arbiter project with expected.yaml)
+docs/                              USER_GUIDE.md, decisions/, plan/
 ```
 
-The schema is flexible. Arbiter will parse all keys and treat leaf strings as individual contracts to verify.
+### How a run flows
 
-## Ollama API
+1. `ProjectLoader.load(dir)` finds `arbiter.yaml` by walking up from the working folder. Without one, it accepts a legacy `draft.md` + `contracts.yaml` pair or a `chapters/NN/` folder (decision 0802). It returns a `Project` with absolute paths, the cache folder and warnings.
+2. `Arbiter.open(project)` builds:
+   - the `ManuscriptSource` (`ManuscriptSources.create`);
+   - the composite `ContractSource` (contracts directory, per-folder files, outline cards, linter);
+   - the cache;
+   - the LLM client, created lazily through `LlmClients.create(LlmConfig)`.
+3. `verify(ids, options)` returns a `Flow<VerificationEvent>`. For each chapter, it:
+   1. loads the `ManuscriptChapter`: clean text, sections, notes and warnings;
+   2. reads its `ContractSet`;
+   3. reuses cached results where the policy allows;
+   4. batches the rest by category tier (`BatchPlanner`);
+   5. builds the prompt (`PromptBuilder`, prompt v2), calls the model with a JSON schema, parses the reply (`ResponseParser`), and locates every quote in the text (`EvidenceVerifier` with `TolerantQuoteLocator`);
+   6. emits `Completed` with a `ChapterVerificationReport`.
+4. The CLI prints progress to stderr and the report (text or JSON) to stdout, and exits 0/1/2/3 (decisions 0009, 0853).
 
-Ollama runs locally on `http://localhost:11434`.
+### Contract model
 
-**Generate endpoint**:
-```
-POST http://localhost:11434/api/generate
-Content-Type: application/json
+- **Categories:** `must_establish`, `must_occur`, `must_achieve`, `must_not`, `state_after`, and `outline` (from Neo outline cards). Every leaf string is one contract.
+- **Paths:** the category key, a segment per map key and `[i]` per list item: `must_occur[1]`, `must_establish.protagonist[0].name`, `outline.sec-…` (decision 0300).
+- **Statuses** (`VerificationStatus`): `SATISFIED`, `PARTIAL`, `NOT_FOUND`, `VIOLATED`, `ERROR`. For `must_not`, satisfied means the anti-pattern is absent.
+- **Confidence:** `HIGH`, `MEDIUM`, `LOW`. Confidence is lowered when no quote is found in the text.
+- **Evidence:** a list per result. Each quote is marked `verified`, and carries a `TextSpan` when it was found.
 
-{
-  "model": "gpt-oss-20b",
-  "prompt": "...",
-  "stream": false
-}
-```
+## Model backends
 
-Response includes `response` field with generated text.
+- Default: Ollama at `http://127.0.0.1:11434`, model **`gpt-oss:20b`**, `POST /api/chat` with a JSON-schema `format`, temperature 0, seed 42. The context window is sized per request, and reasoning effort is set per contract tier (decisions 0004, 0400–0407).
+- `openai-compatible` (`/v1/chat/completions`; OpenAI, LM Studio, llama.cpp, vLLM, OpenRouter) and `anthropic` (Messages API, default `claude-opus-5-5`) are opt-in through `llm.backend` (decisions 0408–0410).
+- Check that Ollama is up: `curl http://127.0.0.1:11434/api/tags`, or `arbiter doctor`.
 
-Verify Ollama is running: `curl http://localhost:11434/api/tags`
+## Building and running
 
-## Usage (Target CLI)
 ```bash
-# From within a chapter directory
-arbiter verify
-
-# Or specify paths explicitly
-arbiter verify --draft ./draft.md --contracts ./contracts.yaml
-
-# Output options
-arbiter verify --format json
-arbiter verify --format text
+./gradlew build                    # compile, all tests, and the fat jar
+./gradlew :app:test                # CLI tests only
+./gradlew :arbiter-core:test       # core tests only
+java -jar app/build/libs/arbiter.jar --help
 ```
 
-## Output Format
+The fat jar is **`app/build/libs/arbiter.jar`** (`./gradlew :app:shadowJar`). Try it on an eval case:
 
-For each contract, Arbiter reports:
-
-- **status**: `satisfied` | `partial` | `not_found` | `violated`
-- **confidence**: `high` | `medium` | `low`
-- **evidence**: Quote or description of relevant passage (if found)
-- **note**: Optional clarification from the LLM
-
-Example text output:
-```
-Chapter: 01/draft.md
-Contracts: 01/contracts.yaml
-
-✓ protagonist.name [high]
-  Evidence: "Renick Val wiped the sweat from his forehead"
-
-? must_occur.status_quo [medium]
-  Evidence: "He was only a couple more days from securing his own"
-  Note: Implied but not explicitly stated
-
-✗ must_achieve.one_vivid_detail [low]
-  No specific memorable detail about Orbis found
-  
-Summary: 12/15 satisfied, 2 partial, 1 not found
-```
-
-## Development Guidelines
-
-- Keep the core verification logic separate from I/O (parsing, API calls, output formatting)
-- Use data classes for contracts and verification results
-- Prompt engineering is critical—the prompt sent to Ollama should be clear, structured, and ask for evidence
-- Handle Ollama connection failures gracefully
-- Aim for a single fat JAR as build output (`./gradlew shadowJar` or similar)
-
-## Future Considerations (not in scope now)
-
-- Inline annotations in markdown to explicitly mark contract fulfillment
-- Multiple draft versions per chapter
-- State tracking across chapters for continuity verification
-- Alternative LLM backends (Claude API, OpenAI, etc.)
-- Manifest-based chapter ordering and versioning
-
-## Running Locally
-
-1. Ensure Ollama is running with the model loaded:
 ```bash
-   ollama run gpt-oss-20b
+cd eval/corpus/pride-ch01
+java -jar ../../../app/build/libs/arbiter.jar doctor
+java -jar ../../../app/build/libs/arbiter.jar verify
+java -jar ../../../app/build/libs/arbiter.jar verify --format json > /tmp/report.json
 ```
 
-2. Build the project:
-```bash
-   ./gradlew build
-```
+CLI commands: `verify`, `watch`, `chapters`, `show`, `contracts`, `init`, `doctor`, `eval`. See `docs/USER_GUIDE.md` and `arbiter <command> --help`.
 
-3. Run verification:
-```bash
-   java -jar build/libs/arbiter.jar verify
-```
+## Development guidelines
+
+- **Keep verification logic in `arbiter-core`, and I/O and presentation in `app`.** The core exposes data classes, `Flow`s and exceptions. A future GUI should need nothing from `app`.
+- **Tests never call a real model** (except `@EnabledIfSystemProperty(named = "arbiter.liveLlm", …)` tests, run only with `-Parbiter.liveLlm=true`).
+  - Use `FakeLlmClient` (testFixtures). It records requests and answers with a scripted reply or a `respondWith { request -> … }` function. Replies use the prompt-v2 format `{"results":[{"id":"c1","quotes":[…],"verdict":"fully_met|partially_met|not_addressed|contradicted","confidence":"high","note":""}]}`; must_not uses `present|borderline|absent`.
+  - CLI tests use Clikt's `test()` with a `CliEnvironment` that injects the fake model, a `ProjectLoader` with a temporary fallback cache root, and a scripted file watcher (see `app/src/test/.../CliTestSupport.kt`).
+- **Prompt changes:** bump `PromptBuilder.PROMPT_VERSION`, which invalidates cached results, and measure with `arbiter eval` on the corpus.
+- **Errors:**
+  - Throw the specific `ArbiterException` subtype, with a message written for the author.
+  - `isBackendUnavailable` drives exit code 3.
+  - The CLI shows stack traces only with `--debug`.
+- **Output streams:** reports on stdout, everything else on stderr. `--format json` stdout must parse on its own.
+- **Windows matters:** paths with spaces and backslashes, CRLF, console code pages (decision 0852), and file-watcher behaviour.
+- **Commits:** on the working branch, never on `main`, never pushed by agents.
+
+## Future considerations (not in scope now)
+
+- A GUI on top of the core facade (decision 0012).
+- Inline annotations in drafts that mark where a contract is fulfilled.
+- Continuity checks across chapters using `state_after`.
+- Scrivener and Google Docs sources (decision 0013).
