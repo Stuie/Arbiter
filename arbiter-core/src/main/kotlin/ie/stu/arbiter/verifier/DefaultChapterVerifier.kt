@@ -1,0 +1,74 @@
+package ie.stu.arbiter.verifier
+
+import ie.stu.arbiter.cache.CacheStore
+import ie.stu.arbiter.cache.TextHasher
+import ie.stu.arbiter.contracts.ContractSet
+import ie.stu.arbiter.ingest.ManuscriptChapter
+import ie.stu.arbiter.llm.LlmClient
+import ie.stu.arbiter.text.BasicTextNormalizer
+import ie.stu.arbiter.text.QuoteLocator
+import ie.stu.arbiter.text.SimpleQuoteLocator
+import ie.stu.arbiter.text.TextNormalizer
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import java.time.Clock
+
+/**
+ * The v2 [ChapterVerifier]: one code path for every front end (findings F16-F20, F32; decisions 0500-0503).
+ *
+ * For each run it:
+ * 1. emits `Started`, loads the chapter's cache (when [cache] is set and `VerifyOptions.useCache`), and emits a
+ *    `ContractVerified` for every cache hit ([ie.stu.arbiter.cache.CachePolicy]) and every contract whose section
+ *    does not exist (ERROR), before any LLM call;
+ * 2. plans the remaining contracts into calls with [BatchPlanner] (by reasoning tier, at most
+ *    `VerifyOptions.maxBatchSize` per call, or one per call for SINGLE);
+ * 3. for each call emits `BatchStarted`, sends prompt v2 ([PromptBuilder]) with a JSON Schema, and parses the reply
+ *    ([ResponseParser]); a reply cut off at the output limit is retried once with twice the budget;
+ * 4. checks each answer's evidence ([EvidenceVerifier]), saves the cache, then emits `ContractVerified`; contracts
+ *    a batch reply left out (or answered unusably) are retried once on their own;
+ * 5. turns every per-contract failure into an ERROR result (never a fake NOT_FOUND), and ends with `Completed`, or
+ *    with `Failed` and a partial report when the backend becomes unavailable.
+ *
+ * The cache is saved after every result, before the result is emitted, so a crash, a backend failure or a
+ * cancelled collector never loses completed work (F07). The event contract is the one on [ChapterVerifier.verify].
+ *
+ * @param llm the model client.
+ * @param cache where results are cached; null for no caching.
+ * @param normalizer normalizes text for cache hashes (ING's typographic normalizer in production).
+ * @param quoteLocator locates evidence quotes (ING's tolerant locator in production).
+ * @param clock timestamps cache entries.
+ */
+class DefaultChapterVerifier(
+    private val llm: LlmClient,
+    private val cache: CacheStore? = null,
+    normalizer: TextNormalizer = BasicTextNormalizer(),
+    quoteLocator: QuoteLocator = SimpleQuoteLocator(normalizer),
+    private val clock: Clock = Clock.systemUTC(),
+) : ChapterVerifier {
+
+    private val evidence = EvidenceVerifier(quoteLocator)
+    private val hasher = TextHasher(normalizer)
+
+    override fun verify(
+        chapter: ManuscriptChapter,
+        contracts: ContractSet,
+        options: VerifyOptions,
+    ): Flow<VerificationEvent> = flow {
+        VerificationRun(
+            llm = llm,
+            store = cache?.takeIf { options.useCache },
+            evidence = evidence,
+            hasher = hasher,
+            clock = clock,
+            chapter = chapter,
+            contracts = contracts,
+            options = options,
+            out = this,
+        ).execute()
+    }
+
+    companion object {
+        /** The prompt version reported in `RunStats.promptVersion` and used in cache fingerprints. */
+        const val PROMPT_VERSION: String = PromptBuilder.PROMPT_VERSION
+    }
+}
