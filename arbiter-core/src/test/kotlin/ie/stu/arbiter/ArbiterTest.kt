@@ -5,6 +5,7 @@ import ie.stu.arbiter.ingest.SingleFileSource
 import ie.stu.arbiter.llm.LlmDescriptor
 import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.project.LlmConfig
+import ie.stu.arbiter.project.ProjectLoader
 import ie.stu.arbiter.testing.FakeLlmClient
 import ie.stu.arbiter.verifier.VerificationEvent
 import kotlinx.coroutines.flow.toList
@@ -72,9 +73,10 @@ class ArbiterTest {
     }
 
     @Test
-    fun `legacy factory wires file sources and an Ollama client without network access`() = runTest {
+    fun `a legacy pair opens with file sources and an Ollama client without network access`() = runTest {
         val (draft, contractsFile) = files()
-        val arbiter = Arbiter.legacy(draft, contractsFile, LlmConfig(model = "llama3.2:3b"))
+        val legacy = ProjectLoader().legacy(draft, contractsFile)
+        val arbiter = Arbiter.open(legacy.copy(config = legacy.config.copy(llm = LlmConfig(model = "llama3.2:3b"))))
 
         assertEquals(LlmDescriptor("ollama", "llama3.2:3b", LlmConfig.DEFAULT_OLLAMA_BASE_URL), arbiter.llmDescriptor)
         val chapter = arbiter.load(arbiter.chapters().single().id)

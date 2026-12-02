@@ -1,103 +1,140 @@
 package ie.stu.arbiter.cli.output
 
+import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.model.ChapterVerificationReport
+import ie.stu.arbiter.model.ContractCategory
+import ie.stu.arbiter.model.RunStats
 import ie.stu.arbiter.model.VerificationResult
-import ie.stu.arbiter.model.VerificationStatus
-import java.util.Locale
+import ie.stu.arbiter.model.VerificationSummary
 
 /**
- * Formats verification reports as human-readable text.
+ * Renders verification reports as text for people (plan §4 CLI, decision 0851):
+ * - one block per contract, worst first: a marker, the path, the status and confidence, the requirement itself,
+ *   every evidence quote marked as found in the text or not, the model's note, and the error for ERROR results;
+ * - `(cached)` on results reused from the cache, and with [showTimings] each result's time plus a line of run
+ *   statistics;
+ * - the report's warnings, a reminder when placeholders are left in the chapter, and the summary.
  *
- * Phase 1: adapted to the v2 report model (multiple evidence quotes marked verified/unverified, ERROR status,
- * cached marker, warnings). The CLI workstream redesigns it in Phase 3.
- *
- * @param showTimings Whether to include per-result and total timing information
- * @param problemsOnly If true, hide SATISFIED results
+ * @param showTimings show durations and the run's model usage.
+ * @param problemsOnly leave out satisfied results.
  */
 class TextFormatter(
     private val showTimings: Boolean = false,
-    private val problemsOnly: Boolean = false
-) : OutputFormatter {
-
-    override fun format(report: ChapterVerificationReport): String = buildString {
-        appendLine("Chapter: ${report.chapter.displayName} (${report.chapter.id})")
-        appendLine("Source: ${report.source}")
+    private val problemsOnly: Boolean = false,
+) {
+    /**
+     * One chapter's report.
+     *
+     * @param placeholders placeholder marks left in the chapter (Neo); a reminder is printed when above zero.
+     * @param incomplete why the report is incomplete, when verification stopped part-way.
+     */
+    fun format(report: ChapterVerificationReport, placeholders: Int? = null, incomplete: String? = null): String = buildString {
+        appendLine("Chapter:   ${Words.chapter(report.chapter)}")
+        appendLine("Source:    ${report.source}")
         appendLine("Contracts: ${report.contractSources.joinToString(", ").ifEmpty { "(none)" }}")
+        if (incomplete != null) appendLine("INCOMPLETE: $incomplete")
         appendLine()
 
-        // Filter if problemsOnly, then sort by severity (worst first); the sort is stable within a severity.
-        val filteredResults = if (problemsOnly) {
-            report.results.filter { it.status.isProblem }
-        } else {
-            report.results
-        }
-        val sortedResults = filteredResults.sortedByDescending { it.status.severity }
-
-        for (result in sortedResults) {
-            append(formatResult(result))
+        val shown = report.results
+            .filter { !problemsOnly || it.status.isProblem }
+            .sortedByDescending { it.status.severity }
+        when {
+            report.results.isEmpty() -> appendLine("No contracts for this chapter.")
+            shown.isEmpty() -> appendLine("All ${Words.count(report.results.size, "contract")} satisfied.")
+            else -> shown.forEach { append(result(it)) }
         }
 
         if (report.warnings.isNotEmpty()) {
             appendLine()
             appendLine("Warnings:")
-            report.warnings.forEach { appendLine("  - $it") }
+            report.warnings.forEach { appendLine("  - ${it.replace("\n", "\n    ")}") }
         }
-
+        if (placeholders != null && placeholders > 0) {
+            appendLine()
+            appendLine(placeholderReminder(placeholders))
+        }
         appendLine()
-        appendLine(formatSummary(report))
-
-        if (showTimings) {
-            val s = report.stats
-            appendLine(
-                "Time: ${formatDuration(s.durationMs)} (${s.cacheHits} cached, ${s.llmCalls} LLM calls, " +
-                    "${s.backend} ${s.model})"
-            )
-        }
+        appendLine("Summary: ${Words.summary(report.summary)}")
+        if (showTimings) appendLine(stats(report.stats, report.results.size))
     }
 
-    private fun formatResult(result: VerificationResult): String = buildString {
-        val icon = getStatusIcon(result.status)
-        val confidenceStr = "[${result.confidence.name.lowercase()}]"
-        val timingStr = when {
-            result.fromCache -> " (cached)"
-            showTimings && result.durationMs != null -> " (${formatDuration(result.durationMs!!)})"
-            else -> ""
+    /** Every chapter of [run], then a total when there is more than one chapter or a chapter failed. */
+    fun format(run: VerifyRun): String = buildString {
+        if (run.outcomes.isEmpty()) {
+            appendLine("No chapters were verified.")
+            return@buildString
         }
-
-        appendLine("$icon ${result.contract.path} $confidenceStr$timingStr")
-
-        for (evidence in result.evidence) {
-            if (evidence.verified) {
-                appendLine("  Evidence: \"${evidence.quote}\"")
-            } else {
-                appendLine("  Evidence (not found in text): \"${evidence.quote}\"")
+        run.outcomes.forEachIndexed { i, outcome ->
+            if (i > 0) appendLine().appendLine("-".repeat(60)).appendLine()
+            val error = outcome.error
+            val report = outcome.report
+            when {
+                report != null -> append(format(report, outcome.placeholders, error?.let { incompleteReason(it) }))
+                error != null -> {
+                    appendLine("Chapter:   ${Words.chapter(outcome.chapter)}")
+                    appendLine("NOT VERIFIED: ${error.message.orEmpty().trim()}")
+                }
             }
         }
-        result.note?.let {
-            appendLine("  Note: $it")
+        if (run.outcomes.size > 1 || run.failures.isNotEmpty()) {
+            appendLine()
+            appendLine("=".repeat(60))
+            appendLine(total(run))
         }
-        result.error?.let {
-            appendLine("  Error: $it")
+    }
+
+    /** `Total: 3 chapters (1 not verified); 40/45 satisfied, …`. */
+    fun total(run: VerifyRun): String {
+        val notVerified = run.failures.size
+        val chapters = Words.count(run.outcomes.size, "chapter") + if (notVerified > 0) " ($notVerified not completely verified)" else ""
+        return "Total: $chapters; ${Words.summary(run.summary)}"
+    }
+
+    private fun result(r: VerificationResult): String = buildString {
+        val extra = when {
+            r.fromCache -> " (cached)"
+            showTimings && r.durationMs != null -> " (${Words.duration(r.durationMs!!)})"
+            else -> ""
         }
+        val verdict = if (r.status == ie.stu.arbiter.model.VerificationStatus.ERROR) {
+            "error"
+        } else {
+            "${Words.status(r.status)}, ${r.confidence.name.lowercase()} confidence"
+        }
+        appendLine("${Words.marker(r.status)} ${r.contract.path}: $verdict$extra")
+        val label = if (r.contract.category == ContractCategory.MUST_NOT) "Must not" else "Requirement"
+        appendLine("     $label: ${oneLine(r.contract.description)}")
+        for (e in r.evidence) {
+            if (e.verified) appendLine("     Evidence: \"${oneLine(e.quote)}\"")
+            else appendLine("     Evidence (not found in the text): \"${oneLine(e.quote)}\"")
+        }
+        r.note?.takeIf { it.isNotBlank() }?.let { appendLine("     Note: ${oneLine(it)}") }
+        r.error?.let { appendLine("     Error: ${oneLine(it)}") }
     }
 
-    private fun formatSummary(report: ChapterVerificationReport): String {
-        val s = report.summary
-        return "Summary: ${s.satisfied}/${s.total} satisfied, ${s.partial} partial, ${s.notFound} not found, " +
-            "${s.violated} violated, ${s.errors} errors"
+    private fun stats(s: RunStats, contracts: Int): String = buildString {
+        append("Time: ${Words.duration(s.durationMs)}; ${Words.count(contracts, "contract")}, ${s.cacheHits} from the cache, ")
+        append(Words.count(s.llmCalls, "model call"))
+        if (s.promptTokens != null || s.outputTokens != null) {
+            append(", ${Words.number(s.promptTokens ?: 0)} prompt + ${Words.number(s.outputTokens ?: 0)} output tokens")
+        }
+        append("; ${s.backend} ${s.model}, prompt ${s.promptVersion}")
     }
 
-    private fun getStatusIcon(status: VerificationStatus): String = when (status) {
-        VerificationStatus.SATISFIED -> "[OK]"
-        VerificationStatus.PARTIAL -> "[??]"
-        VerificationStatus.NOT_FOUND -> "[--]"
-        VerificationStatus.VIOLATED -> "[!!]"
-        VerificationStatus.ERROR -> "[ER]"
-    }
+    companion object {
+        /** The reminder printed for a chapter that still has [count] placeholder marks. */
+        fun placeholderReminder(count: Int): String =
+            "Reminder: ${Words.count(count, "placeholder")} still in this chapter. Arbiter leaves placeholders out of " +
+                "the text it checks, so a contract they stand in for may show as not found."
 
-    private fun formatDuration(ms: Long): String = when {
-        ms < 1000 -> "${ms}ms"
-        ms < 60_000 -> "%.1fs".format(Locale.ROOT, ms / 1000.0)
-        else -> "%dm %ds".format(ms / 60_000, (ms % 60_000) / 1000)
+        /** Why a report is incomplete, for a chapter that failed with [error]. */
+        fun incompleteReason(error: ie.stu.arbiter.ArbiterException): String =
+            (if (error.isBackendUnavailable) "the model became unavailable: " else "") + error.message.orEmpty().trim()
+
+        /** [s] as one line (line breaks become spaces). */
+        internal fun oneLine(s: String): String = s.trim().replace(Regex("\\s*\\n\\s*"), " ")
+
+        /** The summary line for [summary]. */
+        fun summaryLine(summary: VerificationSummary): String = "Summary: ${Words.summary(summary)}"
     }
 }

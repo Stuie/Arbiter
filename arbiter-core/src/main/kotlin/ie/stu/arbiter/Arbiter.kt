@@ -45,7 +45,8 @@ import java.util.concurrent.ConcurrentHashMap
  * The one entry point the CLI uses now and a GUI will use later (plan §4 INT, findings F13, F29, F32; decisions
  * 0804–0806). It ties a manuscript source, a contract source, an LLM client, the verifier and the cache together.
  *
- * Open a project with [open] (after [ProjectLoader]) or, for the legacy single-file pair, [legacy]. Every
+ * Open a project with [open] (after [ProjectLoader]; legacy layouts are projects too, see
+ * [ProjectLoader.legacy] and [ProjectLoader.legacyFolder]). Every
  * configuration value reaches its component: `source`/`ingest` build the manuscript source, `contracts` the
  * contract source (outline cards included), `llm` the client (backend, model, URL, key variable, timeout) and the
  * request options (temperature, seed, context window, reasoning), `verify` the strategy and batch size, and
@@ -409,27 +410,6 @@ class Arbiter internal constructor(
                 llm to DefaultChapterVerifier(llm, cache, normalizer, TolerantQuoteLocator(normalizer))
             }
             return Arbiter(project, manuscript, contracts, backend, cache, defaultOptions, ioDispatcher)
-        }
-
-        /**
-         * Legacy mode (no `arbiter.yaml`): one draft file verified against one contracts file (YAML or Markdown),
-         * with results cached in `.arbiter/cache/` beside the contracts file (plan §3). Equivalent to
-         * [open] on `ProjectLoader().legacy(draft, contracts)` with [llmConfig].
-         *
-         * @param draft the chapter file (`draft.md`).
-         * @param contracts the contracts file (`contracts.yaml`).
-         * @param llmConfig backend settings (defaults: local Ollama, `gpt-oss:20b`).
-         * @param options default verification options.
-         * @throws ConfigException if the files' configuration is unusable (for example a `.docx` draft).
-         */
-        fun legacy(
-            draft: Path,
-            contracts: Path,
-            llmConfig: LlmConfig = LlmConfig(),
-            options: VerifyOptions = VerifyOptions(),
-        ): Arbiter {
-            val project = ProjectLoader().legacy(draft, contracts).let { it.copy(config = it.config.copy(llm = llmConfig)) }
-            return open(project, defaultOptions = options)
         }
     }
 }

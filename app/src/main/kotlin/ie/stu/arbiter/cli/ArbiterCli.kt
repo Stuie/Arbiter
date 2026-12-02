@@ -1,0 +1,93 @@
+package ie.stu.arbiter.cli
+
+import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.CliktError
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.core.UsageError
+import com.github.ajalt.clikt.core.context
+import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.core.subcommands
+import com.github.ajalt.clikt.parameters.options.flag
+import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.versionOption
+import com.github.ajalt.clikt.parameters.types.path
+import ie.stu.arbiter.cli.commands.ChaptersCommand
+import ie.stu.arbiter.cli.commands.ContractsCommand
+import ie.stu.arbiter.cli.commands.DoctorCommand
+import ie.stu.arbiter.cli.commands.EvalCommand
+import ie.stu.arbiter.cli.commands.InitCommand
+import ie.stu.arbiter.cli.commands.ShowCommand
+import ie.stu.arbiter.cli.commands.VerifyCommand
+import ie.stu.arbiter.cli.commands.WatchCommand
+import java.nio.file.Path
+
+/**
+ * The `arbiter` command (plan §5):
+ *
+ * ```
+ * arbiter [--config PATH] [--debug] [--quiet] [--verbose] <command>
+ * ```
+ *
+ * Build it with [create]; run it with [execute] (the real program) or Clikt's `test` (tests).
+ */
+class ArbiterCli private constructor(private val env: CliEnvironment) : CliktCommand(name = "arbiter") {
+
+    private val config: Path? by option(
+        "--config",
+        metavar = "PATH",
+        help = "Use this arbiter.yaml (or the one in this folder) instead of looking for one above the current folder",
+    ).path()
+
+    private val debug: Boolean by option("--debug", help = "Show stack traces and extra detail when something goes wrong").flag()
+
+    private val quiet: Boolean by option("--quiet", "-q", help = "Print only results and errors (no progress or warnings)").flag()
+
+    private val verbose: Boolean by option("--verbose", "-v", help = "Also show informational notes about contract files").flag()
+
+    init {
+        versionOption(env.version, names = setOf("--version"), message = { "arbiter $it" })
+        context { helpOptionNames = setOf("-h", "--help") }
+    }
+
+    override fun help(context: Context): String =
+        "Checks that the chapters of a manuscript fulfil their narrative contracts, using a language model " +
+            "that runs on your own computer (or a cloud model if you choose).\n\n" +
+            "Run 'arbiter init' to set up a project, 'arbiter doctor' to check the setup, and 'arbiter verify' " +
+            "to check your chapters. See docs/USER_GUIDE.md for the details."
+
+    override fun run() {
+        currentContext.findOrSetObject { GlobalOptions(config = config, debug = debug, quiet = quiet, verbose = verbose) }
+    }
+
+    /**
+     * Parses [argv] and runs the command, printing errors, and returns the exit code: usage errors exit 2 (Clikt's
+     * own default is 1, which Arbiter reserves for contract problems; decision 0853).
+     */
+    fun execute(argv: Array<String>): Int = try {
+        parse(argv)
+        ExitCodes.OK
+    } catch (e: ProgramResult) {
+        e.statusCode
+    } catch (e: UsageError) {
+        echoFormattedHelp(e)
+        ExitCodes.INPUT
+    } catch (e: CliktError) {
+        echoFormattedHelp(e)
+        e.statusCode
+    }
+
+    companion object {
+        /** The `arbiter` command with every subcommand, working in [env]. */
+        fun create(env: CliEnvironment): ArbiterCli = ArbiterCli(env).subcommands(
+            VerifyCommand(env),
+            WatchCommand(env),
+            ChaptersCommand(env),
+            ShowCommand(env),
+            ContractsCommand(env),
+            InitCommand(env),
+            DoctorCommand(env),
+            EvalCommand(env),
+        )
+    }
+}
