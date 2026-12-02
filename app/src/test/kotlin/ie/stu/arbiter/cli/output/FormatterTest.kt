@@ -35,7 +35,10 @@ class FormatterTest {
     private fun detailedReport(): ChapterVerificationReport = TestReports.report(
         result(
             "must_establish.protagonist.name", VerificationStatus.SATISFIED,
-            evidence = listOf(Evidence.located("Renick Val wiped the sweat", TextSpan(0, 26))),
+            evidence = listOf(
+                Evidence.located("Renick Val wiped the sweat", TextSpan(0, 26)),
+                Evidence.located("“My dear Mr. Bennet,” said his lady", TextSpan(0, 26)),
+            ),
             category = ContractCategory.MUST_ESTABLISH, description = "Renick's name",
         ),
         result(
@@ -60,6 +63,7 @@ class FormatterTest {
         assertContains(text, "Evidence: \"Renick Val wiped the sweat\"")
         assertContains(text, "Evidence (not found in the text): \"Something happened\"")
         assertContains(text, "Evidence: \"Mara found\"")
+        assertContains(text, "Evidence: “My dear Mr. Bennet,” said his lady", message = "dialogue is not wrapped in a second pair of marks")
         assertContains(text, "[??] must_occur[0]: partial, medium confidence (cached)")
         assertContains(text, "[ER] state_after.renick.location: error")
         assertContains(text, "Error: The reply was cut off")

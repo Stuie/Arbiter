@@ -101,6 +101,34 @@ class DoctorInitEvalTest {
         }
 
         @Test
+        fun `init aligns the comments and writes the chosen backend's own default URL`() {
+            manuscript()
+            val result = cli(dir).run("init", "--file", "novel.md", "--backend", "anthropic")
+            assertEquals(0, result.statusCode, result.output)
+            assertContains(result.stdout, "arbiter contracts")
+            val yaml = dir.resolve("arbiter.yaml").readText()
+            assertContains(yaml, "# base_url: \"https://api.anthropic.com\"")
+            assertFalse(yaml.contains("11434"), yaml)
+            // Every comment after a setting short enough to leave room starts in the same column.
+            val columns = yaml.lines().filter { it.startsWith("  ") }
+                .map { it to it.lastIndexOf(" # ") }
+                .filter { (line, i) -> i > 2 && line.substring(0, i).trimEnd().length < 26 }
+                .map { (line, _) -> line.lastIndexOf("# ") }
+                .toSet()
+            assertEquals(setOf(27), columns, yaml)
+        }
+
+        @Test
+        fun `init for openai-compatible leaves a placeholder for the required model`() {
+            manuscript()
+            assertEquals(0, cli(dir).run("init", "--file", "novel.md", "--backend", "openai-compatible").statusCode)
+            val yaml = dir.resolve("arbiter.yaml").readText()
+            assertContains(yaml, "# model: \"\"")
+            assertContains(yaml, "required")
+            assertContains(yaml, "# base_url: \"https://api.openai.com/v1\"")
+        }
+
+        @Test
         fun `yaml stubs parse cleanly too`() {
             manuscript()
             assertEquals(0, cli(dir).run("init", "--file", "novel.md", "--contracts-format", "yaml").statusCode)
@@ -185,6 +213,19 @@ class DoctorInitEvalTest {
             assertEquals(0, result.statusCode, result.output)
             val root = Json.parseToJsonElement(result.stdout).jsonObject
             assertEquals(2, root["repeat"]!!.jsonPrimitive.int)
+        }
+
+        @Test
+        fun `eval refuses to write its reports inside a Neo library`() {
+            corpus()
+            val library = dir.resolve("NEO Library")
+            write(library, "library.json", "{}")
+            val llm = model()
+            val result = cli(dir, llm).run("eval", "--corpus", "corpus", "--output", "NEO Library/results")
+            assertEquals(2, result.statusCode, result.output)
+            assertContains(result.stderr, "never writes into a Neo library")
+            assertFalse(library.resolve("results").exists())
+            assertEquals(0, llm.requestCount)
         }
 
         @Test

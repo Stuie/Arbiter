@@ -108,6 +108,29 @@ class VerifyCommandTest {
     }
 
     @Test
+    fun `json output is still one JSON document when the run stops early`() {
+        project(dir)
+        val llm = model().apply { health = LlmHealth(reachable = false, modelAvailable = false, message = "Cannot reach Ollama at http://127.0.0.1:1") }
+        val down = cli(dir, llm).run("verify", "--format", "json")
+
+        assertEquals(3, down.statusCode)
+        val root = json.parseToJsonElement(down.stdout).jsonObject
+        assertEquals(3, root["exitCode"]!!.jsonPrimitive.int)
+        assertEquals(0, root["reports"]!!.jsonArray.size)
+        val failure = root["failures"]!!.jsonArray.single().jsonObject
+        assertTrue(failure["backendUnavailable"]!!.jsonPrimitive.boolean)
+        assertContains(failure["error"]!!.jsonPrimitive.content, "Cannot reach Ollama")
+        assertEquals(0, llm.requestCount)
+
+        val unknown = cli(dir).run("verify", "no-such-chapter", "--format", "json")
+        assertEquals(2, unknown.statusCode)
+        val doc = json.parseToJsonElement(unknown.stdout).jsonObject
+        assertEquals(2, doc["exitCode"]!!.jsonPrimitive.int)
+        assertFalse(doc["failures"]!!.jsonArray.single().jsonObject["backendUnavailable"]!!.jsonPrimitive.boolean)
+        assertContains(unknown.stderr, "Error:")
+    }
+
+    @Test
     fun `a missing model exits 3 with the backend's own advice`() {
         project(dir)
         val llm = model().apply {

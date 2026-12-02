@@ -106,9 +106,9 @@ abstract class ArbiterCommand(name: String, protected val env: CliEnvironment) :
 
     /**
      * Checks that the model backend is reachable and has the model before any work starts (finding F12). Returns
-     * null when it is ready, else prints why and returns [ExitCodes.BACKEND].
+     * null when it is ready, else prints why, passes the message to [onFailure] and returns [ExitCodes.BACKEND].
      */
-    protected suspend fun preflight(arbiter: Arbiter): Int? {
+    protected suspend fun preflight(arbiter: Arbiter, onFailure: (String) -> Unit = {}): Int? {
         val health = arbiter.health()
         val descriptor = arbiter.llmDescriptor
         if (health.isReady) {
@@ -121,6 +121,7 @@ abstract class ArbiterCommand(name: String, protected val env: CliEnvironment) :
             "Model '${descriptor.model}' is not available on the ${descriptor.backend} backend"
         }
         console.error(message, "Run 'arbiter doctor' to check the whole setup.")
+        onFailure(message)
         return ExitCodes.BACKEND
     }
 

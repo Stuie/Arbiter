@@ -11,6 +11,8 @@ import ie.stu.arbiter.cli.BackendOptions
 import ie.stu.arbiter.cli.CliEnvironment
 import ie.stu.arbiter.cli.ExitCodes
 import ie.stu.arbiter.ingest.ChapterRef
+import ie.stu.arbiter.llm.AnthropicClient
+import ie.stu.arbiter.llm.OpenAiCompatibleClient
 import ie.stu.arbiter.project.LlmBackend
 import ie.stu.arbiter.project.LlmConfig
 import ie.stu.arbiter.project.NeoLibraryGuard
@@ -115,8 +117,9 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
                 appendLine()
                 appendLine("Next steps:")
                 appendLine("  1. Write each chapter's requirements in its contract file.")
-                appendLine("  2. Run 'arbiter doctor' to check the setup and the model.")
-                appendLine("  3. Run 'arbiter verify' (or 'arbiter watch' while you write).")
+                appendLine("  2. Run 'arbiter contracts' to see what Arbiter read from them.")
+                appendLine("  3. Run 'arbiter doctor' to check the setup and the model.")
+                appendLine("  4. Run 'arbiter verify' (or 'arbiter watch' while you write).")
             },
         )
         if (chapters.isEmpty()) console.warn("No chapters were found, so no contract files were written. Check the source settings in arbiter.yaml.")
@@ -197,6 +200,10 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
         val s = config.source
         val llm = config.llm
         return buildString {
+            // [setting], then its comment aligned at COMMENT_COLUMN (one space at least).
+            fun line(setting: String, comment: String) {
+                appendLine((if (setting.length < COMMENT_COLUMN) setting.padEnd(COMMENT_COLUMN) else "$setting ") + "# $comment")
+            }
             appendLine("# Arbiter project, created by 'arbiter init'. Every setting is explained in docs/USER_GUIDE.md.")
             appendLine("# Manuscript: $sourceDescription")
             appendLine("source:")
@@ -204,27 +211,35 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
             appendLine("  path: ${quote(s.path)}")
             s.book?.let { appendLine("  book: ${quote(it)}") }
             if (s.type == SourceType.MARKDOWN || s.type == SourceType.DOCX) {
-                appendLine("  split: auto              # auto | heading1 | heading2 | pattern (with split_pattern) | none")
+                line("  split: auto", "auto | heading1 | heading2 | pattern (with split_pattern) | none")
             }
             appendLine()
             appendLine("ingest:")
-            appendLine("  preset: auto             # auto | neo | markdown | plain | docx | none")
-            appendLine("  # rules:                 # extra cleaning rules, applied after the preset's, for example:")
+            line("  preset: auto", "auto | neo | markdown | plain | docx | none")
+            line("  # rules:", "extra cleaning rules, applied after the preset's, for example:")
             appendLine("  #   - type: drop-blocks-matching")
             appendLine("  #     pattern: \"^TK\\\\b\"")
             appendLine()
             appendLine("contracts:")
-            appendLine("  dir: ${quote(config.contracts.dir)}          # one file per chapter; each names its chapter")
-            if (s.type == SourceType.NEO) appendLine("  outline_cards: true      # Neo outline cards become contracts too")
+            line("  dir: ${quote(config.contracts.dir)}", "one file per chapter; each names its chapter")
+            if (s.type == SourceType.NEO) line("  outline_cards: true", "Neo outline cards become contracts too")
             appendLine()
             appendLine("llm:")
-            appendLine("  backend: ${llm.backend.key}          # ollama | openai-compatible | anthropic")
-            llm.model?.let { appendLine("  model: ${quote(it)}") }
-            llm.baseUrl?.let { appendLine("  base_url: ${quote(it)}") } ?: appendLine("  # base_url: \"${LlmConfig.DEFAULT_OLLAMA_BASE_URL}\"")
-            appendLine("  reasoning: ${llm.reasoning.name.lowercase()}          # auto | low | medium | high | off")
+            line("  backend: ${llm.backend.key}", "ollama | openai-compatible | anthropic")
+            if (llm.model != null) {
+                appendLine("  model: ${quote(llm.model!!)}")
+            } else if (llm.backend == LlmBackend.OPENAI_COMPATIBLE) {
+                line("  # model: \"\"", "required: the model id the server offers")
+            }
+            if (llm.baseUrl != null) {
+                appendLine("  base_url: ${quote(llm.baseUrl!!)}")
+            } else {
+                line("  # base_url: \"${defaultBaseUrl(llm.backend)}\"", "the ${llm.backend.key} default")
+            }
+            line("  reasoning: ${llm.reasoning.name.lowercase()}", "auto | low | medium | high | off")
             appendLine()
             appendLine("verify:")
-            appendLine("  fail_on: problems        # never | violated | problems: which results make 'verify' exit 1")
+            line("  fail_on: problems", "never | violated | problems: which results make 'verify' exit 1")
             appendLine()
             appendLine("cache:")
             appendLine("  enabled: true")
@@ -232,5 +247,17 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
         }
     }
 
+    /** The base URL [backend] uses when `llm.base_url` is not set. */
+    private fun defaultBaseUrl(backend: LlmBackend): String = when (backend) {
+        LlmBackend.OLLAMA -> LlmConfig.DEFAULT_OLLAMA_BASE_URL
+        LlmBackend.OPENAI_COMPATIBLE -> OpenAiCompatibleClient.DEFAULT_BASE_URL
+        LlmBackend.ANTHROPIC -> AnthropicClient.DEFAULT_BASE_URL
+    }
+
     private fun quote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+    private companion object {
+        /** The column (0-based) where the comments in the written arbiter.yaml start. */
+        const val COMMENT_COLUMN = 27
+    }
 }

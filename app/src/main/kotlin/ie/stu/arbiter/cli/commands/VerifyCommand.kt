@@ -7,6 +7,7 @@ import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.choice
 import com.github.ajalt.clikt.parameters.types.path
+import ie.stu.arbiter.ArbiterException
 import ie.stu.arbiter.cli.ArbiterCommand
 import ie.stu.arbiter.cli.BackendOptions
 import ie.stu.arbiter.cli.CliEnvironment
@@ -23,7 +24,9 @@ import ie.stu.arbiter.cli.output.TextFormatter
 import ie.stu.arbiter.cli.output.VerifyRun
 import ie.stu.arbiter.contracts.ContractWarning
 import ie.stu.arbiter.contracts.Severity
+import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.project.FailOn
+import ie.stu.arbiter.project.Project
 import java.nio.file.Path
 
 /**
@@ -31,7 +34,8 @@ import java.nio.file.Path
  *
  * The report goes to stdout (text or JSON); progress, warnings and errors go to stderr. Exit codes follow
  * decision 0009: 0 when no result reaches `--fail-on`, 1 when one does, 2 for configuration or input problems
- * (including contract files with errors), 3 when the model backend is unavailable.
+ * (including contract files with errors), 3 when the model backend is unavailable. With `--format json`, stdout
+ * always holds one JSON document, also when the run stops before checking anything (decision 0908).
  */
 class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
 
@@ -65,8 +69,36 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
     private val run by VerifyRunOptions()
     private val backend by BackendOptions()
 
-    override suspend fun execute(): Int {
+    private var loaded: Project? = null
+    private var lintSoFar: List<ContractWarning> = emptyList()
+
+    override suspend fun execute(): Int = try {
+        verify()
+    } catch (e: ArbiterException) {
+        stoppedJson(ExitCodes.forError(e), e.message ?: e::class.simpleName.orEmpty(), e::class.simpleName, e.isBackendUnavailable)
+        throw e
+    }
+
+    /** With `--format json`, prints the document for a run that stopped before checking anything. */
+    private fun stoppedJson(exitCode: Int, message: String, errorType: String?, backendUnavailable: Boolean) {
+        if (report.format != OutputFormat.JSON) return
+        val project = loaded
+        console.raw(
+            JsonOutput.stopped(
+                project = project?.description,
+                failOn = (failOn ?: project?.config?.verify?.failOn)?.name?.lowercase(),
+                exitCode = exitCode,
+                error = message,
+                errorType = errorType,
+                backendUnavailable = backendUnavailable,
+                lint = lintSoFar,
+            ),
+        )
+    }
+
+    private suspend fun verify(): Int {
         val project = backend.applyTo(run.applyTo(loadProject(draft, contracts)))
+        loaded = project
         announce(project)
         val threshold = failOn ?: project.config.verify.failOn
         val arbiter = open(project, run.verifyOptions(project.config))
@@ -77,11 +109,14 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
                     "The manuscript has no chapters.",
                     "Check source.path${if (project.config.source.book != null) " and source.book" else ""} in arbiter.yaml; 'arbiter chapters' lists what Arbiter finds.",
                 )
+                stoppedJson(ExitCodes.INPUT, "The manuscript has no chapters.", null, backendUnavailable = false)
                 return ExitCodes.INPUT
             }
             val lint = arbiter.lint()
+            lintSoFar = lint
             printLint(lint)
-            preflight(arbiter)?.let { return it }
+            preflight(arbiter) { message -> stoppedJson(ExitCodes.BACKEND, message, "BackendUnavailable", backendUnavailable = true) }
+                ?.let { return it }
 
             val progress = ProgressPrinter(console)
             val collector = OutcomeCollector()

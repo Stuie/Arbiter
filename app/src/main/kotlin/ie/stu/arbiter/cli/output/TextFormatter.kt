@@ -105,12 +105,19 @@ class TextFormatter(
         val label = if (r.contract.category == ContractCategory.MUST_NOT) "Must not" else "Requirement"
         appendLine("     $label: ${oneLine(r.contract.description)}")
         for (e in r.evidence) {
-            if (e.verified) appendLine("     Evidence: \"${oneLine(e.quote)}\"")
-            else appendLine("     Evidence (not found in the text): \"${oneLine(e.quote)}\"")
+            if (e.verified) appendLine("     Evidence: ${quoted(oneLine(e.quote))}")
+            else appendLine("     Evidence (not found in the text): ${quoted(oneLine(e.quote))}")
         }
         r.note?.takeIf { it.isNotBlank() }?.let { appendLine("     Note: ${oneLine(it)}") }
         r.error?.let { appendLine("     Error: ${oneLine(it)}") }
     }
+
+    /**
+     * [quote] in quotation marks, unless it already starts or ends with one (dialogue), which would otherwise
+     * print doubled marks (`""My dear Mr. Bennet," …"`).
+     */
+    private fun quoted(quote: String): String =
+        if (quote.isNotEmpty() && (quote.first() in QUOTE_MARKS || quote.last() in QUOTE_MARKS)) quote else "\"$quote\""
 
     private fun stats(s: RunStats, contracts: Int): String = buildString {
         append("Time: ${Words.duration(s.durationMs)}; ${Words.count(contracts, "contract")}, ${s.cacheHits} from the cache, ")
@@ -133,6 +140,9 @@ class TextFormatter(
 
         /** [s] as one line (line breaks become spaces). */
         internal fun oneLine(s: String): String = s.trim().replace(Regex("\\s*\\n\\s*"), " ")
+
+        /** Quotation marks that may open or close a quote taken from dialogue. */
+        private const val QUOTE_MARKS = "\"“”„«»'‘’"
 
         /** The summary line for [summary]. */
         fun summaryLine(summary: VerificationSummary): String = "Summary: ${Words.summary(summary)}"

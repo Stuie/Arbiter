@@ -22,6 +22,7 @@ import ie.stu.arbiter.eval.EvalOptions
 import ie.stu.arbiter.eval.EvalReport
 import ie.stu.arbiter.eval.EvalReportFormat
 import ie.stu.arbiter.eval.EvalRunner
+import ie.stu.arbiter.project.NeoLibraryGuard
 import ie.stu.arbiter.project.ProjectConfig
 import ie.stu.arbiter.project.SourceConfig
 import ie.stu.arbiter.project.SourceType
@@ -66,6 +67,15 @@ class EvalCommand(env: CliEnvironment) : ArbiterCommand("eval", env) {
     private val backend by BackendOptions()
 
     override suspend fun execute(): Int {
+        output?.let { resolve(it) }?.let { dir ->
+            NeoLibraryGuard.libraryContaining(dir)?.let { library ->
+                console.error(
+                    "$dir is inside the Neo library $library. Arbiter never writes into a Neo library.",
+                    "Choose an --output folder outside the library.",
+                )
+                return ExitCodes.INPUT
+            }
+        }
         val corpusDir = resolve(corpus)
         val loaded = EvalCorpus.loadAll(corpusDir, cases)
         val base = global.config?.let { env.projectLoader.loadConfig(resolve(it)).config }

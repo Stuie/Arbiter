@@ -49,6 +49,13 @@ class ArbiterCliTest {
     }
 
     @Test
+    fun `no command prints the help and is a usage error, while --help succeeds`() {
+        assertEquals(ExitCodes.INPUT, cli(dir).execute(emptyArray()))
+        assertEquals(ExitCodes.INPUT, cli(dir).execute(arrayOf("--quiet")))
+        assertEquals(ExitCodes.OK, cli(dir).execute(arrayOf("--help")))
+    }
+
+    @Test
     fun `execute returns the command's own exit code`() {
         CliTestSupport.project(dir)
         assertEquals(ExitCodes.OK, cli(dir).execute(arrayOf("--quiet", "verify", "--format", "json")))

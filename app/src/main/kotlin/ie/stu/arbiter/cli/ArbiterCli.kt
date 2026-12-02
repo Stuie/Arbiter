@@ -3,6 +3,7 @@ package ie.stu.arbiter.cli
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.CliktError
 import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.UsageError
 import com.github.ajalt.clikt.core.context
@@ -62,13 +63,17 @@ class ArbiterCli private constructor(private val env: CliEnvironment) : CliktCom
 
     /**
      * Parses [argv] and runs the command, printing errors, and returns the exit code: usage errors exit 2 (Clikt's
-     * own default is 1, which Arbiter reserves for contract problems; decision 0853).
+     * own default is 1, which Arbiter reserves for contract problems; decision 0853). A missing command prints the
+     * help and is a usage error too (decision 0907); `--help` itself exits 0.
      */
     fun execute(argv: Array<String>): Int = try {
         parse(argv)
         ExitCodes.OK
     } catch (e: ProgramResult) {
         e.statusCode
+    } catch (e: PrintHelpMessage) {
+        echoFormattedHelp(e)
+        if (e.error) ExitCodes.INPUT else e.statusCode
     } catch (e: UsageError) {
         echoFormattedHelp(e)
         ExitCodes.INPUT

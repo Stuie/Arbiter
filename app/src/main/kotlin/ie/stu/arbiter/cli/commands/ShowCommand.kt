@@ -36,6 +36,7 @@ class ShowCommand(env: CliEnvironment) : ArbiterCommand("show", env) {
 
     override suspend fun execute(): Int {
         val project = loadProject()
+        announce(project)
         val arbiter = open(project)
         try {
             val ref = arbiter.selectChapters(listOf(chapter)).single()

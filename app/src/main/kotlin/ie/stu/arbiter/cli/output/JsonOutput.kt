@@ -64,6 +64,43 @@ object JsonOutput {
         putJsonArray("lint") { run.lint.forEach { add(warning(it)) } }
     }
 
+    /**
+     * The document for a `verify` run that stopped before checking anything (a project or chapter problem, exit 2;
+     * the backend unavailable, exit 3): the same shape as [verifyRunElement], with no reports and one failure whose
+     * `chapter` is null, so `--format json` output is always valid JSON (decision 0908).
+     */
+    fun stopped(
+        project: String?,
+        failOn: String?,
+        exitCode: Int,
+        error: String,
+        errorType: String?,
+        backendUnavailable: Boolean,
+        lint: List<ContractWarning> = emptyList(),
+    ): String = pretty.encodeToString(
+        JsonElement.serializer(),
+        buildJsonObject {
+            put("schemaVersion", SCHEMA_VERSION)
+            put("project", project)
+            put("failOn", failOn)
+            put("exitCode", exitCode)
+            putJsonObject("summary") { summary(VerificationSummary.fromResults(emptyList()), 0, 0, 0) }
+            put("stats", stats(emptyList()))
+            putJsonArray("reports") {}
+            putJsonArray("failures") {
+                add(
+                    buildJsonObject {
+                        put("chapter", JsonNull)
+                        put("error", error)
+                        put("errorType", errorType)
+                        put("backendUnavailable", backendUnavailable)
+                    }
+                )
+            }
+            putJsonArray("lint") { lint.forEach { add(warning(it)) } }
+        },
+    )
+
     /** One report with the CLI's extra keys. */
     fun report(report: ChapterVerificationReport, complete: Boolean = true, placeholders: Int? = null): JsonObject {
         val base = pretty.encodeToJsonElement(ChapterVerificationReport.serializer(), report).jsonObject

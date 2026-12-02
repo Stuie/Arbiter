@@ -56,6 +56,7 @@ class ListingCommandsTest {
         assertEquals(0, result.statusCode, result.output)
         assertEquals(CliTestSupport.CHAPTER_TEXT.trimEnd() + "\n", result.stdout)
         assertContains(result.stderr, "Chapter 1 [id: chapter]")
+        assertContains(result.stderr, "Project:", message = "show announces the project like the other project commands")
     }
 
     @Test
