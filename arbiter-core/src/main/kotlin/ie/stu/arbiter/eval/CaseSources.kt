@@ -1,5 +1,6 @@
 package ie.stu.arbiter.eval
 
+import ie.stu.arbiter.ChapterSelectors
 import ie.stu.arbiter.ConfigException
 import ie.stu.arbiter.contracts.ContractSource
 import ie.stu.arbiter.contracts.ContractSources
@@ -48,32 +49,24 @@ fun interface CaseSourceFactory {
 internal object ChapterSelector {
 
     /**
-     * The chapter [selector] names: an exact chapter id, else an order number, else a title or display name
-     * (case-insensitive). A null selector picks the only chapter.
+     * The chapter [selector] names, resolved exactly as the CLI resolves chapter selectors
+     * ([ChapterSelectors.resolve]: id, id ignoring case, order number, then title or display name). A null
+     * selector picks the only chapter.
      *
      * @throws ConfigException when nothing or more than one chapter matches.
      */
     fun select(chapters: List<ChapterRef>, selector: String?, caseName: String): ChapterRef {
-        val listing = chapters.joinToString(", ") { "${it.order}: ${it.id} (${it.displayName})" }.ifEmpty { "none" }
         if (selector.isNullOrBlank()) {
+            val listing = ChapterSelectors.list(chapters).ifEmpty { "none" }
             return chapters.singleOrNull() ?: throw ConfigException(
                 "Eval case '$caseName' must name its chapter in case.yaml ('chapter:'); the source has " +
                     "${chapters.size} chapters: $listing",
             )
         }
-        val wanted = selector.trim()
-        chapters.firstOrNull { it.id == wanted }?.let { return it }
-        wanted.toIntOrNull()?.let { order -> chapters.firstOrNull { it.order == order }?.let { return it } }
-        val byTitle = chapters.filter {
-            it.title?.equals(wanted, ignoreCase = true) == true || it.displayName.equals(wanted, ignoreCase = true)
-        }
-        return when (byTitle.size) {
-            1 -> byTitle.single()
-            0 -> throw ConfigException("Eval case '$caseName': no chapter matches '$wanted'. Chapters: $listing")
-            else -> throw ConfigException(
-                "Eval case '$caseName': '$wanted' matches ${byTitle.size} chapters: " +
-                    byTitle.joinToString(", ") { it.id },
-            )
+        return try {
+            ChapterSelectors.resolve(chapters, selector)
+        } catch (e: ConfigException) {
+            throw ConfigException("Eval case '$caseName': ${e.message.orEmpty().replaceFirstChar { it.lowercase() }}", cause = e)
         }
     }
 }

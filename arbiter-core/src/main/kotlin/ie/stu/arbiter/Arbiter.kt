@@ -1,9 +1,12 @@
 package ie.stu.arbiter
 
+import ie.stu.arbiter.cache.CacheStore
 import ie.stu.arbiter.cache.JsonDirectoryCacheStore
 import ie.stu.arbiter.contracts.ContractSet
 import ie.stu.arbiter.contracts.ContractSource
 import ie.stu.arbiter.contracts.ContractSources
+import ie.stu.arbiter.contracts.ContractWarning
+import ie.stu.arbiter.contracts.Severity
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.ingest.ManuscriptSource
@@ -12,95 +15,412 @@ import ie.stu.arbiter.llm.LlmClient
 import ie.stu.arbiter.llm.LlmClients
 import ie.stu.arbiter.llm.LlmDescriptor
 import ie.stu.arbiter.llm.LlmHealth
-import ie.stu.arbiter.project.ContractsConfig
-import ie.stu.arbiter.project.IngestConfig
+import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.project.LlmConfig
-import ie.stu.arbiter.project.SourceConfig
-import ie.stu.arbiter.project.SourceType
+import ie.stu.arbiter.project.Project
+import ie.stu.arbiter.project.ProjectLoader
+import ie.stu.arbiter.text.TolerantQuoteLocator
+import ie.stu.arbiter.text.TypographicNormalizer
 import ie.stu.arbiter.verifier.ChapterVerifier
 import ie.stu.arbiter.verifier.DefaultChapterVerifier
 import ie.stu.arbiter.verifier.VerificationEvent
 import ie.stu.arbiter.verifier.VerifyOptions
+import ie.stu.arbiter.watch.AffectedChapters
+import ie.stu.arbiter.watch.ChangeRouter
+import ie.stu.arbiter.watch.FileChanges
+import ie.stu.arbiter.watch.routeWith
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Facade over a manuscript source, a contract source, an LLM client and a verifier: the API the CLI uses now and
- * a GUI will use later (plan F13, F32).
+ * The one entry point the CLI uses now and a GUI will use later (plan §4 INT, findings F13, F29, F32; decisions
+ * 0804–0806). It ties a manuscript source, a contract source, an LLM client, the verifier and the cache together.
  *
- * Phase 1 version: a thin wiring of the new interfaces with the legacy-mode factory [legacy]. The INT workstream
- * rebuilds this facade in Phase 3 (project loading, lint, watch, doctor).
+ * Open a project with [open] (after [ProjectLoader]) or, for the legacy single-file pair, [legacy]. Every
+ * configuration value reaches its component: `source`/`ingest` build the manuscript source, `contracts` the
+ * contract source (outline cards included), `llm` the client (backend, model, URL, key variable, timeout) and the
+ * request options (temperature, seed, context window, reasoning), `verify` the strategy and batch size, and
+ * `cache` the cache store. `verify.fail_on` is the front end's (see `project.config.verify.failOn`).
  *
+ * Threading: suspend functions run their blocking file I/O on the I/O dispatcher, never on the caller's thread.
+ * Flows are cold and cancellation-safe: cancelling a collection stops at the next suspension point, results
+ * verified so far stay in the cache, and no terminal event is emitted. Two runs never verify the same chapter at
+ * the same time through one facade (the second waits), so their cache writes cannot interleave.
+ *
+ * The LLM client is created on first use, so commands that need no model (chapters, contracts, lint, most of
+ * doctor) work even when the backend is misconfigured.
+ *
+ * @property project the project this facade was opened on; null when it was wired directly.
  * @property manuscript where chapters come from.
  * @property contractSource where contracts come from.
- * @property defaultOptions options used when [verify] is called without any.
+ * @property defaultOptions verification options used when none are given: the project's
+ *   `ProjectConfig.toVerifyOptions()` when opened from a project.
  */
-class Arbiter(
+class Arbiter internal constructor(
+    val project: Project?,
     val manuscript: ManuscriptSource,
     val contractSource: ContractSource,
-    private val llm: LlmClient,
-    private val verifier: ChapterVerifier = DefaultChapterVerifier(llm),
-    val defaultOptions: VerifyOptions = VerifyOptions(),
+    private val backend: LlmHandle,
+    private val cacheStore: CacheStore?,
+    val defaultOptions: VerifyOptions,
+    private val ioDispatcher: CoroutineDispatcher,
 ) {
-    /** The backend and model in use. */
-    val llmDescriptor: LlmDescriptor get() = llm.descriptor
+    /**
+     * Wires a facade directly from its parts (tests, embedding). [verifier] should use [llm]; no cache pruning
+     * happens unless the verifier's own cache is also given to it, which this constructor does not know about.
+     */
+    constructor(
+        manuscript: ManuscriptSource,
+        contractSource: ContractSource,
+        llm: LlmClient,
+        verifier: ChapterVerifier = DefaultChapterVerifier(llm),
+        defaultOptions: VerifyOptions = VerifyOptions(),
+    ) : this(null, manuscript, contractSource, LlmHandle.of(llm, verifier), null, defaultOptions, Dispatchers.IO)
 
-    /** The manuscript's chapters in reading order (blocking I/O). */
-    fun chapters(): List<ChapterRef> = manuscript.chapters()
+    private val chapterLocks = ConcurrentHashMap<String, Mutex>()
 
-    /** Loads one chapter (blocking I/O). */
-    fun load(chapterId: String): ManuscriptChapter = manuscript.load(chapterId)
+    /** Where results are cached, or null when caching is off or unknown. */
+    val cacheDir: Path? get() = project?.cacheDir
 
-    /** The contracts for [chapter] (blocking I/O). */
-    fun contracts(chapter: ManuscriptChapter): ContractSet = contractSource.contractsFor(chapter)
+    /**
+     * The backend and model in use.
+     *
+     * @throws ArbiterException if the LLM client cannot be created (see [LlmClients.create]).
+     */
+    val llmDescriptor: LlmDescriptor get() = backend.client().descriptor
 
-    /** Verifies an already loaded chapter against [contracts]. */
+    /** The manuscript's chapters in reading order. */
+    suspend fun chapters(): List<ChapterRef> = io { manuscript.chapters() }
+
+    /**
+     * The chapters [selectors] name (chapter id, order number or title; see [ChapterSelectors]), in reading
+     * order; every chapter when [selectors] is empty.
+     *
+     * @throws ConfigException when a selector matches no chapter or several.
+     */
+    suspend fun selectChapters(selectors: List<String>): List<ChapterRef> = ChapterSelectors.select(chapters(), selectors)
+
+    /** Loads one chapter: the cleaned text Arbiter sends to the model, its sections and notes. */
+    suspend fun load(chapterId: String): ManuscriptChapter = io { manuscript.load(chapterId) }
+
+    /** The contracts for [chapter], with every warning (INFO lint included). */
+    suspend fun contracts(chapter: ManuscriptChapter): ContractSet = io { contractSource.contractsFor(chapter) }
+
+    /**
+     * Contract problems not tied to one chapter: contract files naming unknown or ambiguous chapters, files with
+     * no chapter, unreadable or malformed files, a missing contracts directory (INFO). Per-chapter problems are in
+     * each [contracts] set; an unreadable file may be reported in both.
+     */
+    suspend fun lint(): List<ContractWarning> = io { contractSource.lint(manuscript.chapters()) }
+
+    /**
+     * Verifies an already loaded [chapter] against [contracts] exactly as given (no filtering).
+     */
     fun verify(
         chapter: ManuscriptChapter,
         contracts: ContractSet,
         options: VerifyOptions = defaultOptions,
-    ): Flow<VerificationEvent> = verifier.verify(chapter, contracts, options)
+    ): Flow<VerificationEvent> = flow {
+        val verifier = backend.verifier()
+        lockFor(chapter.ref.id).withLock { emitAll(verifier.verify(chapter, contracts, options)) }
+    }
 
     /**
-     * Loads and verifies the chapters [chapterIds] (all chapters when null), one after another, emitting each
-     * chapter's events. Stops after the first [VerificationEvent.Failed] (the backend is unusable).
+     * Loads and verifies the chapters [chapterIds] (exact ids; every chapter when null) one after another in reading
+     * order, emitting each chapter's events.
+     *
+     * For each chapter, either the verifier's events (one `Started`, …, one `Completed` or `Failed`, as documented
+     * on [ChapterVerifier.verify]), or a single `Failed` with no partial report when the chapter cannot be loaded,
+     * its contracts cannot be read, or its contract set has ERROR warnings and [allowContractErrors] is false (the
+     * error is then a [ConfigException] listing them). INFO lint warnings are left out of the contract set the
+     * verifier sees, so they do not clutter reports; [contracts] and [lint] still show them.
+     *
+     * The run stops after a `Failed` whose error is backend-unavailable (`isBackendUnavailable`); other failures
+     * only end their chapter. When every chapter is verified (null [chapterIds]) and the cache is in use, cached
+     * results of chapters that no longer exist are deleted first; a failure to do so becomes a `Warning` event in
+     * the first chapter.
+     *
+     * The flow throws, before emitting anything, a [ConfigException] for an unknown chapter id, the source's
+     * exception when the chapter list cannot be read, or the client's exception when the LLM client cannot be
+     * created ([ConfigException], [LlmAuthException]).
      */
-    fun verify(chapterIds: List<String>? = null, options: VerifyOptions = defaultOptions): Flow<VerificationEvent> =
-        flow {
-            val ids = chapterIds ?: withContext(Dispatchers.IO) { chapters() }.map { it.id }
-            for (id in ids) {
-                val chapter = withContext(Dispatchers.IO) { load(id) }
-                val contracts = withContext(Dispatchers.IO) { contracts(chapter) }
-                var failed = false
-                verifier.verify(chapter, contracts, options).collect { event ->
-                    emit(event)
-                    if (event is VerificationEvent.Failed) failed = true
-                }
-                if (failed) return@flow
-            }
+    fun verify(
+        chapterIds: List<String>? = null,
+        options: VerifyOptions = defaultOptions,
+        allowContractErrors: Boolean = false,
+    ): Flow<VerificationEvent> = flow {
+        val all = chapters()
+        val selected = if (chapterIds == null) all else byIds(all, chapterIds)
+        if (selected.isEmpty()) return@flow
+        backend.verifier() // fail before any event if the client cannot be created
+        val notices = if (chapterIds == null) pruneCache(all, options) else mutableListOf()
+        for (ref in selected) {
+            val outcome = runChapter(ref, options, allowContractErrors, notices) { emit(it) }
+            if (outcome is ChapterOutcome.Failed && outcome.event.error.isBackendUnavailable) return@flow
+        }
+    }
+
+    /**
+     * Watches the manuscript and contract files and re-verifies the chapters each change affects (finding F29,
+     * decision 0805). Events are described on [WatchEvent].
+     *
+     * The first run verifies every selected chapter ([chapterIds], exact ids; every chapter when null). It starts
+     * only once the watcher is registered, so no change made during it is missed: changes made while a run is in
+     * progress arrive, merged, as the next batch. Each batch is routed to the chapters it affects (a manuscript
+     * file to its chapter, a contracts file to the chapters it declares; anything unclear to every chapter), and
+     * only the selected ones among them are verified. Chapters are verified exactly as by [verify] with
+     * `allowContractErrors = false`; a backend failure ends that run (the rest of its chapters are skipped) but not
+     * the watch. Cached results of chapters that no longer exist are deleted at the start when the cache is in use.
+     *
+     * The flow throws, before watching, the same setup errors as [verify]; while watching it fails only when the
+     * watcher fails (for example a `SourceException` when a folder cannot be watched natively; try
+     * [WatchSettings.polling]). Cancel the collection to stop: the watcher is closed and the run in progress stops.
+     */
+    fun watch(
+        chapterIds: List<String>? = null,
+        options: VerifyOptions = defaultOptions,
+        settings: WatchSettings = WatchSettings(),
+    ): Flow<WatchEvent> = flow {
+        val initial = chapters()
+        val selection = chapterIds?.let { ids -> byIds(initial, ids).mapTo(LinkedHashSet()) { it.id } }
+        backend.verifier()
+        val router = ChangeRouter(manuscript, contractSource)
+        val targets = io { router.watchTargets() }
+        emit(WatchEvent.Watching(targets, settings.polling && settings.watcher == null))
+        val state = WatchRunState(selection, pruneCache(initial, options))
+        if (targets.isEmpty()) {
+            watchRun(state, AffectedChapters.All, null, options) { emit(it) }
+            emit(WatchEvent.Stopped("There are no files to watch."))
+            return@flow
+        }
+        settings.createWatcher(targets)
+            .changes(initialRescan = true)
+            .routeWith(router, ioDispatcher)
+            .collect { routed -> watchRun(state, routed.affected, routed.changes, options) { emit(it) } }
+    }
+
+    /**
+     * Checks the whole setup without verifying anything (finding F12, decision 0806): the configuration, the
+     * source and every chapter, the contracts, the backend and model, the context window against the longest
+     * chapter, and the cache directory. Never throws for problems it finds; each becomes a check.
+     */
+    suspend fun doctor(): DoctorReport =
+        Doctor(project, manuscript, contractSource, backend, defaultOptions, ioDispatcher).run()
+
+    /**
+     * The LLM backend's health (never throws for backend problems).
+     *
+     * @throws ArbiterException if the LLM client cannot be created.
+     */
+    suspend fun health(): LlmHealth = backend.client().health()
+
+    /** Releases the LLM client, if one was created. The facade cannot verify afterwards. */
+    suspend fun close() {
+        backend.close()?.close()
+    }
+
+    // --- internals -------------------------------------------------------------------------------------------
+
+    private suspend fun <T> io(block: () -> T): T = withContext(ioDispatcher) { block() }
+
+    private fun lockFor(chapterId: String): Mutex = chapterLocks.computeIfAbsent(chapterId) { Mutex() }
+
+    private fun byIds(all: List<ChapterRef>, ids: List<String>): List<ChapterRef> {
+        val known = all.mapTo(HashSet()) { it.id }
+        val unknown = ids.filter { it !in known }.distinct()
+        if (unknown.isNotEmpty()) {
+            throw ConfigException(
+                "No chapter with id ${unknown.joinToString(", ") { "'$it'" }}. " +
+                    if (all.isEmpty()) "The manuscript has no chapters." else "Chapters: ${ChapterSelectors.list(all)}",
+            )
+        }
+        val wanted = ids.toSet()
+        return all.filter { it.id in wanted }
+    }
+
+    /**
+     * Deletes the cached results of chapters not in [all], when the cache is in use; returns notices to show as
+     * warnings. Skipped when [all] is empty: a source that momentarily lists nothing must not wipe the cache.
+     */
+    private suspend fun pruneCache(all: List<ChapterRef>, options: VerifyOptions): MutableList<String> {
+        val store = cacheStore ?: return mutableListOf()
+        if (!options.useCache || all.isEmpty()) return mutableListOf()
+        return try {
+            store.retainChapters(all.mapTo(HashSet()) { it.id })
+            mutableListOf()
+        } catch (e: IOException) {
+            mutableListOf("Could not remove the cached results of deleted chapters: ${e.message ?: e::class.simpleName}")
+        }
+    }
+
+    private sealed interface ChapterOutcome {
+        data class Completed(val report: ChapterVerificationReport) : ChapterOutcome
+        data class Failed(val event: VerificationEvent.Failed) : ChapterOutcome
+    }
+
+    /**
+     * Loads, checks and verifies one chapter, emitting its events; [notices] are emitted as warnings right after
+     * the first `Started` and then cleared. Returns null only if the verifier ended without a terminal event.
+     */
+    private suspend fun runChapter(
+        ref: ChapterRef,
+        options: VerifyOptions,
+        allowContractErrors: Boolean,
+        notices: MutableList<String>,
+        emit: suspend (VerificationEvent) -> Unit,
+    ): ChapterOutcome? = lockFor(ref.id).withLock {
+        suspend fun fail(chapter: ChapterRef, error: ArbiterException): ChapterOutcome {
+            val event = VerificationEvent.Failed(chapter, error, partialReport = null)
+            emit(event)
+            return ChapterOutcome.Failed(event)
         }
 
-    /** Checks the LLM backend (never throws for backend problems). */
-    suspend fun health(): LlmHealth = llm.health()
+        val chapter = try {
+            io { manuscript.load(ref.id) }
+        } catch (e: ArbiterException) {
+            return@withLock fail(ref, e)
+        }
+        val contracts = try {
+            io { contractSource.contractsFor(chapter) }
+        } catch (e: ArbiterException) {
+            return@withLock fail(chapter.ref, e)
+        }
+        if (contracts.hasErrors && !allowContractErrors) return@withLock fail(chapter.ref, contractErrors(chapter, contracts))
 
-    /** Releases the LLM client. */
-    suspend fun close() {
-        llm.close()
+        var outcome: ChapterOutcome? = null
+        val quiet = contracts.copy(warnings = contracts.warnings.filter { it.severity != Severity.INFO })
+        backend.verifier().verify(chapter, quiet, options).collect { event ->
+            emit(event)
+            if (event is VerificationEvent.Started && notices.isNotEmpty()) {
+                notices.forEach { emit(VerificationEvent.Warning(event.chapter, it)) }
+                notices.clear()
+            }
+            when (event) {
+                is VerificationEvent.Completed -> outcome = ChapterOutcome.Completed(event.report)
+                is VerificationEvent.Failed -> outcome = ChapterOutcome.Failed(event)
+                else -> Unit
+            }
+        }
+        outcome
+    }
+
+    private fun contractErrors(chapter: ManuscriptChapter, contracts: ContractSet): ConfigException {
+        val errors = contracts.warnings.filter { it.severity == Severity.ERROR }
+        val first = errors.first()
+        return ConfigException(
+            "The contracts for ${chapter.ref.displayName} have ${errors.size} error${if (errors.size == 1) "" else "s"}, " +
+                "so it was not verified:\n" + errors.joinToString("\n") { "  " + it.render() },
+            first.file,
+            first.line,
+        )
+    }
+
+    /** What a watch remembers between runs. */
+    private class WatchRunState(val selection: Set<String>?, val notices: MutableList<String>) {
+        var runs = 0
+        val latest = HashMap<String, ChapterVerificationReport>()
+    }
+
+    private suspend fun watchRun(
+        state: WatchRunState,
+        affected: AffectedChapters,
+        changes: FileChanges?,
+        options: VerifyOptions,
+        emit: suspend (WatchEvent) -> Unit,
+    ) {
+        val chapters = try {
+            chapters()
+        } catch (e: ArbiterException) {
+            emit(WatchEvent.Problem(e))
+            return
+        }
+        val ids = chapters.mapTo(HashSet()) { it.id }
+        state.latest.keys.retainAll(ids)
+        val toVerify = affected.select(chapters).filter { state.selection == null || it.id in state.selection }
+        if (toVerify.isEmpty()) return
+
+        val run = ++state.runs
+        emit(WatchEvent.RunStarted(run, toVerify, changes?.paths.orEmpty(), changes?.requiresRescan ?: true))
+        val reports = mutableListOf<ChapterVerificationReport>()
+        val failures = mutableListOf<VerificationEvent.Failed>()
+        val statusChanges = mutableListOf<StatusChange>()
+        var skipped = emptyList<ChapterRef>()
+        for ((index, ref) in toVerify.withIndex()) {
+            when (val outcome = runChapter(ref, options, false, state.notices) { emit(WatchEvent.Verification(run, it)) }) {
+                is ChapterOutcome.Completed -> {
+                    val report = outcome.report
+                    reports += report
+                    statusChanges += StatusChange.between(state.latest[report.chapter.id], report)
+                    state.latest[report.chapter.id] = report
+                }
+                is ChapterOutcome.Failed -> {
+                    failures += outcome.event
+                    if (outcome.event.error.isBackendUnavailable) {
+                        skipped = toVerify.drop(index + 1)
+                        break
+                    }
+                }
+                null -> Unit
+            }
+        }
+        emit(WatchEvent.RunFinished(run, reports, failures, skipped, statusChanges))
     }
 
     companion object {
         /**
-         * Legacy mode (no `arbiter.yaml`): one draft file verified against one YAML contracts file. Results are
-         * cached in `.arbiter/cache/` beside the contracts file (plan §3).
+         * Opens [project]: builds its manuscript source ([ManuscriptSources.create] with `source` and `ingest`),
+         * its contract source ([ContractSources.create] with `contracts`, the legacy contracts file and `source`),
+         * its cache store (a [JsonDirectoryCacheStore] in [Project.cacheDir], none when caching is off) and, on
+         * first use, its LLM client ([llmFactory] with `llm`) and a [DefaultChapterVerifier] using the
+         * [TypographicNormalizer] and [TolerantQuoteLocator]. Does no I/O.
+         *
+         * @param defaultOptions options for runs that give none; the project's `toVerifyOptions()` by default.
+         * @param llmFactory creates the LLM client; [LlmClients.create] by default (tests pass a fake).
+         * @param ioDispatcher where blocking file I/O runs.
+         * @throws ConfigException if the source, ingest or contracts configuration is unusable.
+         */
+        fun open(
+            project: Project,
+            defaultOptions: VerifyOptions = project.config.toVerifyOptions(),
+            llmFactory: (LlmConfig) -> LlmClient = LlmClients::create,
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ): Arbiter {
+            val config = project.config
+            val manuscript = ManuscriptSources.create(config.source, config.ingest, project.dir)
+            val contracts = ContractSources.create(
+                config.contracts,
+                project.dir,
+                legacyFile = project.legacyContractsFile,
+                source = config.source,
+            )
+            val cache = project.cacheDir?.let { JsonDirectoryCacheStore(it, ioDispatcher) }
+            val backend = LlmHandle.lazy {
+                val llm = llmFactory(config.llm)
+                val normalizer = TypographicNormalizer()
+                llm to DefaultChapterVerifier(llm, cache, normalizer, TolerantQuoteLocator(normalizer))
+            }
+            return Arbiter(project, manuscript, contracts, backend, cache, defaultOptions, ioDispatcher)
+        }
+
+        /**
+         * Legacy mode (no `arbiter.yaml`): one draft file verified against one contracts file (YAML or Markdown),
+         * with results cached in `.arbiter/cache/` beside the contracts file (plan §3). Equivalent to
+         * [open] on `ProjectLoader().legacy(draft, contracts)` with [llmConfig].
          *
          * @param draft the chapter file (`draft.md`).
          * @param contracts the contracts file (`contracts.yaml`).
          * @param llmConfig backend settings (defaults: local Ollama, `gpt-oss:20b`).
          * @param options default verification options.
-         * @throws ConfigException if the backend is unsupported.
+         * @throws ConfigException if the files' configuration is unusable (for example a `.docx` draft).
          */
         fun legacy(
             draft: Path,
@@ -108,18 +428,8 @@ class Arbiter(
             llmConfig: LlmConfig = LlmConfig(),
             options: VerifyOptions = VerifyOptions(),
         ): Arbiter {
-            val draftPath = draft.toAbsolutePath().normalize()
-            val contractsPath = contracts.toAbsolutePath().normalize()
-            val projectDir = contractsPath.parent ?: draftPath.parent
-            val manuscript = ManuscriptSources.create(
-                SourceConfig(type = SourceType.FILE, path = draftPath.toString()),
-                IngestConfig(),
-                projectDir,
-            )
-            val contractSource = ContractSources.create(ContractsConfig(), projectDir, legacyFile = contractsPath)
-            val llm = LlmClients.create(llmConfig)
-            val cache = JsonDirectoryCacheStore(projectDir.resolve(".arbiter").resolve("cache"))
-            return Arbiter(manuscript, contractSource, llm, DefaultChapterVerifier(llm, cache), options)
+            val project = ProjectLoader().legacy(draft, contracts).let { it.copy(config = it.config.copy(llm = llmConfig)) }
+            return open(project, defaultOptions = options)
         }
     }
 }
