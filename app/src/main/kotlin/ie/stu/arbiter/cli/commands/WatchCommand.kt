@@ -58,6 +58,7 @@ class WatchCommand(env: CliEnvironment) : ArbiterCommand("watch", env) {
         val project = backend.applyTo(run.applyTo(loadProject()))
         announce(project)
         val arbiter = open(project, run.verifyOptions(project.config))
+        val finished = CountDownLatch(1)
         try {
             val selected = arbiter.selectChapters(chapters)
             val ids = if (chapters.isEmpty()) null else selected.map { it.id }
@@ -71,25 +72,26 @@ class WatchCommand(env: CliEnvironment) : ArbiterCommand("watch", env) {
                 placeholders = { refs -> Placeholders.count(arbiter, refs) },
             )
             val settings = WatchSettings(debounce = debounce.milliseconds, polling = poll, watcher = env.watcherFactory)
-            untilInterrupted { arbiter.watch(ids, settings = settings).collect { printer.on(it) } }
+            untilInterrupted(finished) { arbiter.watch(ids, settings = settings).collect { printer.on(it) } }
             console.note("Stopped watching.")
             return ExitCodes.OK
         } finally {
             arbiter.close()
+            finished.countDown()
         }
     }
 
     /**
-     * Runs [block] until it ends or the program is interrupted (Ctrl+C): a shutdown hook cancels it and waits
-     * briefly, so the file watcher is closed and the run in progress stops cleanly (results already verified are
-     * in the cache).
+     * Runs [block] until it ends or the program is interrupted (Ctrl+C). On Ctrl+C a shutdown hook cancels [block]
+     * and waits (at most 5 seconds) for [finished], which the caller counts down once it has printed its last line
+     * and closed the project, so the file watcher is closed and the run in progress stops cleanly. Results already
+     * verified are in the cache. The process then ends with the JVM's interrupt status (130).
      */
-    private suspend fun untilInterrupted(block: suspend () -> Unit) = coroutineScope {
+    private suspend fun untilInterrupted(finished: CountDownLatch, block: suspend () -> Unit) = coroutineScope {
         val job = launch { block() }
-        val cleanedUp = CountDownLatch(1)
         val hook = Thread {
             job.cancel(CancellationException("Interrupted"))
-            cleanedUp.await(5, TimeUnit.SECONDS)
+            finished.await(5, TimeUnit.SECONDS)
         }
         val registered = try {
             Runtime.getRuntime().addShutdownHook(hook)
@@ -100,12 +102,11 @@ class WatchCommand(env: CliEnvironment) : ArbiterCommand("watch", env) {
         try {
             job.join()
         } finally {
-            cleanedUp.countDown()
             if (registered) {
                 try {
                     Runtime.getRuntime().removeShutdownHook(hook)
                 } catch (e: IllegalStateException) {
-                    // shutting down already
+                    // Shutting down already: the hook is running and waits for [finished].
                 }
             }
         }

@@ -42,20 +42,88 @@ What this makes easier or harder; what to revisit.
 
 ## Index
 
-<!-- Rebuilt by the CLI/docs workstream. -->
-| # | Title | Status |
-|---|-------|--------|
-| 0001 | Decisions are recorded and await owner validation | Proposed |
-| 0002 | Git workflow for v2 | Proposed |
-| 0003 | Optional arbiter.yaml project config; legacy mode kept | Proposed |
-| 0004 | LLM defaults | Proposed |
-| 0005 | Batched verification by default | Proposed |
-| 0006 | Neo integration is read-only, strips ghost text, uses outline cards | Proposed |
-| 0007 | Normalize typography for matching only | Proposed |
-| 0008 | Cache v2 location, format and reuse policy | Proposed |
-| 0009 | CLI output streams and exit codes | Proposed |
-| 0010 | API keys only from environment variables | Proposed |
-| 0011 | Public-domain evaluation corpus; live evals outside the unit tests | Proposed |
-| 0012 | GUI deferred; core built GUI-ready | Proposed |
-| 0013 | Source formats in scope | Proposed |
-| 0014 | Implementation by a team of Opus agents | Proposed |
+<!-- Rebuilt by the CLI/docs workstream from each record's title, workstream and status line. -->
+80 records.
+
+| # | Title | Workstream | Status |
+|---|-------|------------|--------|
+| [0001](0001-decision-records.md) | Decisions are recorded and await owner validation | ORC | Proposed |
+| [0002](0002-git-workflow.md) | Git workflow for v2 | ORC | Proposed |
+| [0003](0003-project-config.md) | Optional arbiter.yaml project config; legacy mode kept | ORC | Proposed |
+| [0004](0004-llm-defaults.md) | LLM defaults | ORC | Proposed |
+| [0005](0005-batched-verification.md) | Batched verification by default | ORC | Proposed |
+| [0006](0006-neo-integration.md) | Neo integration is read-only, strips ghost text, uses outline cards | ORC | Proposed |
+| [0007](0007-normalization-for-matching.md) | Normalize typography for matching only | ORC | Proposed |
+| [0008](0008-cache-v2.md) | Cache v2 location, format and reuse policy | ORC | Proposed |
+| [0009](0009-cli-output-exit-codes.md) | CLI output streams and exit codes | ORC | Proposed |
+| [0010](0010-api-keys-from-env.md) | API keys only from environment variables | ORC | Proposed |
+| [0011](0011-eval-corpus.md) | Public-domain evaluation corpus; live evals outside the unit tests | ORC | Proposed |
+| [0012](0012-gui-ready-core.md) | GUI deferred; core built GUI-ready | ORC | Proposed |
+| [0013](0013-source-formats.md) | Source formats in scope | ORC | Proposed |
+| [0014](0014-agent-team.md) | Implementation by a team of Opus agents | ORC | Proposed |
+| [0100](0100-build-hygiene-and-versions.md) | Build hygiene and dependency versions for v2 | FND | Proposed |
+| [0101](0101-shared-type-deviations.md) | Shared types: deviations from the plan sketches | FND | Proposed |
+| [0102](0102-phase1-stand-ins-and-legacy-path.md) | Phase 1 stand-ins; the v1 verifier and cache are bypassed | FND | Proposed |
+| [0103](0103-chapter-text-and-ids.md) | Chapter text, section and id invariants | FND | Proposed |
+| [0104](0104-error-semantics.md) | Error semantics across sources, contracts, LLM and verifier | FND | Proposed |
+| [0105](0105-project-config-parsing.md) | arbiter.yaml parsing and validation rules | FND | Proposed |
+| [0200](0200-neo-library-reading.md) | Reading Neo libraries: format as confirmed in Neo's source, screenplays refused | ING | Proposed |
+| [0201](0201-ingest-pipeline-and-rendering.md) | Ingest pipeline: blocks, rule semantics, note anchors and rendering | ING | Proposed |
+| [0202](0202-ingest-presets.md) | Ingest presets | ING | Proposed |
+| [0203](0203-manuscript-splitting-ids-titles.md) | Splitting single-file manuscripts; chapter ids and titles | ING | Proposed |
+| [0204](0204-typographic-normalizer.md) | TypographicNormalizer mapping | ING | Proposed |
+| [0205](0205-quote-locator-thresholds.md) | TolerantQuoteLocator strategies and thresholds | ING | Proposed |
+| [0206](0206-docx-reading.md) | Reading .docx without Apache POI | ING | Proposed |
+| [0207](0207-file-folder-sources-and-stand-ins.md) | File and folder sources; ManuscriptSources; Phase 1 text stand-ins kept | ING | Proposed |
+| [0300](0300-contract-paths-and-uniqueness.md) | Contract paths: indexed list items, normalized keys, enforced uniqueness | CON | Proposed |
+| [0301](0301-yaml-contract-parsing.md) | YAML contract parsing: keys, empty values, errors | CON | Proposed |
+| [0302](0302-markdown-checklist-format.md) | Markdown checklist contract format | CON | Proposed |
+| [0303](0303-contracts-directory-and-chapter-declarations.md) | Contracts directory and chapter declarations | CON | Proposed |
+| [0304](0304-folder-source-contract-files.md) | Contract files inside chapter folders | CON | Proposed |
+| [0305](0305-outline-cards-as-contracts.md) | Outline cards as contracts | CON | Proposed |
+| [0306](0306-composite-source-and-contract-linter.md) | Composite contract source and the contract linter | CON | Proposed |
+| [0307](0307-legacy-single-contracts-file.md) | Legacy single contracts file | CON | Proposed |
+| [0400](0400-ollama-format-and-think-probe.md) | Ollama probe (a): `format` and `think` work together on gpt-oss:20b | LLM | Proposed |
+| [0401](0401-ollama-prompt-count-and-truncation-probe.md) | Ollama probe (b): prompt_eval_count, the prompt cache, silent truncation and reloads | LLM | Proposed |
+| [0402](0402-gpt-oss-vram-fit-probe.md) | Ollama probe (c): gpt-oss:20b fits in VRAM up to num_ctx 65536 | LLM | Proposed |
+| [0403](0403-ollama-context-window-sizing.md) | Ollama context window: always explicit, auto-sized, never shrinking | LLM | Proposed |
+| [0404](0404-conservative-token-estimator.md) | Conservative token estimator by character class | LLM | Proposed |
+| [0405](0405-ollama-reasoning-mapping.md) | Mapping reasoning effort to Ollama's `think` | LLM | Proposed |
+| [0406](0406-llm-retries-and-timeouts.md) | Retries, backoff and timeouts for all LLM clients | LLM | Proposed |
+| [0407](0407-ollama-keep-alive.md) | Ollama `keep_alive` of 10 minutes | LLM | Proposed |
+| [0408](0408-openai-compatible-client.md) | OpenAI-compatible client: one dialect, learned from 400 replies | LLM | Proposed |
+| [0409](0409-api-key-env-per-host.md) | Default API-key variables apply only to the provider's own host | LLM | Proposed |
+| [0410](0410-anthropic-client.md) | Anthropic client: raw Messages API over Ktor, default model claude-opus-5-5 | LLM | Proposed |
+| [0500](0500-verification-engine-batching-and-retries.md) | Verification engine: batching, retries and output budgets | VER | Proposed |
+| [0501](0501-prompt-v2-and-reply-format.md) | Prompt v2 and the reply format | VER | Proposed |
+| [0502](0502-evidence-verification.md) | Evidence verification and confidence downgrade | VER | Proposed |
+| [0503](0503-cache-v2-implementation.md) | Cache v2: file format, saving, pruning and policy details | VER | Proposed |
+| [0600](0600-watcher-api.md) | Watcher API: `FileWatcher` emits `FileChanges` with an explicit rescan signal | WCH | Proposed |
+| [0601](0601-debounce-and-coalescing.md) | Debouncing and coalescing rules | WCH | Proposed |
+| [0602](0602-native-watch-registration.md) | Native watcher: registration strategy and failure handling | WCH | Proposed |
+| [0603](0603-change-routing.md) | Change routing: `AffectedChapters` and when it means "everything" | WCH | Proposed |
+| [0604](0604-polling-watcher-and-tests.md) | Polling watcher semantics and a deterministic test strategy | WCH | Proposed |
+| [0700](0700-eval-case-layout.md) | Each eval case is an Arbiter project plus a small case.yaml | EVL | Proposed |
+| [0701](0701-expected-verdicts-format.md) | expected.yaml format, tag vocabulary and contract-path assumptions | EVL | Proposed |
+| [0702](0702-eval-scoring-and-metrics.md) | Eval scoring, metrics and run policy | EVL | Proposed |
+| [0703](0703-gutenberg-text-preparation.md) | Preparing Project Gutenberg texts for the corpus | EVL | Proposed |
+| [0704](0704-synthetic-neo-fixture.md) | Design of the synthetic Neo library fixture | EVL | Proposed |
+| [0705](0705-altered-pride-and-prejudice.md) | The altered Pride and Prejudice chapter | EVL | Proposed |
+| [0706](0706-eval-stand-ins-and-source-seam.md) | Running the eval before ING and CON are merged | EVL | Proposed |
+| [0800](0800-phase-1-stand-ins-removed.md) | Phase 1 stand-ins are removed; three Phase 1 pieces stay on purpose | INT | Proposed |
+| [0801](0801-short-wrapped-quotes-not-searched.md) | A quote that is only a few characters inside quotation marks is not searched | INT | Proposed |
+| [0802](0802-project-discovery-and-legacy-synthesis.md) | How a project is found, and how legacy layouts become projects | INT | Proposed |
+| [0803](0803-cache-never-inside-neo-library.md) | The cache never lives inside a Neo library | INT | Proposed |
+| [0804](0804-arbiter-facade.md) | The Arbiter facade: opening a project, lazy model client, run semantics | INT | Proposed |
+| [0805](0805-watch-runs-and-events.md) | Watch mode: runs, routing and events | INT | Proposed |
+| [0806](0806-doctor-checks.md) | What `doctor` checks, and how it reports | INT | Proposed |
+| [0850](0850-cli-structure-and-global-options.md) | CLI structure, global options and what every command does first | CLI | Proposed |
+| [0851](0851-report-output-formats.md) | Text and JSON report layout | CLI | Proposed |
+| [0852](0852-console-encoding.md) | Character encoding of stdout and stderr | CLI | Proposed |
+| [0853](0853-exit-code-details.md) | Exit-code details beyond decision 0009 | CLI | Proposed |
+| [0854](0854-backend-overrides.md) | Command-line backend overrides | CLI | Proposed |
+| [0855](0855-watch-output.md) | What `arbiter watch` prints, and how it stops | CLI | Proposed |
+| [0856](0856-init-scaffolding.md) | How `arbiter init` scaffolds a project | CLI | Proposed |
+| [0857](0857-eval-command.md) | The `arbiter eval` command | CLI | Proposed |
+| [0858](0858-doctor-without-a-project.md) | `doctor` without a usable project | CLI | Proposed |
+| [0859](0859-inspection-commands.md) | `chapters`, `show` and `contracts` | CLI | Proposed |
