@@ -1,0 +1,57 @@
+{
+  "id": "book-the-salt-road-mf3k2a1-x9q2b",
+  "title": "The Salt Road",
+  "subtitle": "",
+  "series": "",
+  "author": "A. Synthetic",
+  "wordGoal": 80000,
+  "created": "2026-10-01T09:00:00.000Z",
+  "modified": "2026-11-20T18:30:00.000Z",
+  "chapterOrder": [
+    "ch-mf3k2b0-dedi",
+    "ch-mf3k2b1-prol",
+    "ch-mf3k2b2-ferr",
+    "ch-mf3k2b3-untl",
+    "ch-mf3k2b4-miss",
+    "ch-mf3k2b5-part",
+    "ch-mf3k2b6-unnm",
+    "ch-mf3k2b7-tide",
+    "ch-mf3k2b8-epil"
+  ],
+  "chapterTitles": {
+    "ch-mf3k2b1-prol": "Before the Tide",
+    "ch-mf3k2b2-ferr": "The Ferry",
+    "ch-mf3k2b4-miss": "The Lost Pages",
+    "ch-mf3k2b5-part": "Part Two",
+    "ch-mf3k2b6-unnm": "Interlude: Gulls",
+    "ch-mf3k2b7-tide": "Untitled",
+    "ch-mf3k2b8-epil": ""
+  },
+  "chapterKinds": {
+    "ch-mf3k2b0-dedi": "dedication",
+    "ch-mf3k2b1-prol": "prologue",
+    "ch-mf3k2b5-part": "part",
+    "ch-mf3k2b6-unnm": "unnumbered",
+    "ch-mf3k2b8-epil": "epilogue"
+  },
+  "chapterNotes": {
+    "ch-mf3k2b2-ferr": "Ilse crosses the estuary and first sees the salt works.",
+    "ch-mf3k2b3-untl": "   "
+  },
+  "sectionNotes": {
+    "ch-mf3k2b2-ferr": [
+      { "id": "sec-mf3k2c1aaa", "text": "Ilse bargains with the ferryman." },
+      { "id": "sec-mf3k2c2bbb", "text": "Ilse confesses the forged manifest to Captain Orrin." },
+      { "id": "sec-mf3k2c3ccc", "text": "The ferry lands at Saltmere." }
+    ],
+    "ch-mf3k2b3-untl": [
+      { "id": "sec-mf3k2d1ddd", "text": "A storm sinks the ferry with all hands." },
+      { "id": "sec-mf3k2d2eee", "text": "Morning at the salt pans." },
+      { "id": "sec-mf3k2d9zzz", "text": "The salt workers strike." }
+    ]
+  },
+  "wordCount": 212,
+  "dailyCounts": { "2026-11-20": 212 },
+  "lastPosition": { "chapterId": "ch-mf3k2b2-ferr", "offset": 0 },
+  "tabNames": { "notes": "Notes", "outline": "Outline" }
+}
