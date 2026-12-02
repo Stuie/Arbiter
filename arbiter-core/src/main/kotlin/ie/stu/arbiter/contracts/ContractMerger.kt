@@ -1,6 +1,7 @@
 package ie.stu.arbiter.contracts
 
 import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.model.ContractFormat
 import ie.stu.arbiter.model.ContractOrigin
 import ie.stu.arbiter.model.ContractPath
 
@@ -8,6 +9,10 @@ import ie.stu.arbiter.model.ContractPath
  * Keeps contract paths unique (decision 0300). Wherever contracts from several places come together (one file,
  * several files for one chapter, several sources), the first contract with a path wins and every later one with
  * the same path is dropped with a [Severity.ERROR] warning that names both locations.
+ *
+ * The one intended overlap is a contract file that uses an outline card's path (`outline.chapter`,
+ * `outline.<section id>`): the file's contract overrides the card, and the dropped card gets only an
+ * [Severity.INFO] note (decisions 0305, 0905).
  */
 internal object ContractMerger {
 
@@ -48,13 +53,26 @@ internal object ContractMerger {
         return ContractSet(contracts, warnings, sources.toList())
     }
 
-    /** The ERROR for [dropped], whose path [kept] already uses. */
-    fun duplicate(dropped: Contract, kept: Contract): ContractWarning = ContractWarning(
-        "Duplicate contract path '${dropped.path}' (already used at ${where(kept.origin)}); this contract is ignored",
-        Severity.ERROR,
-        dropped.origin?.file,
-        dropped.origin?.line,
-    )
+    /**
+     * The warning for [dropped], whose path [kept] already uses: an ERROR, or an INFO when a contract file
+     * overrides an outline card.
+     */
+    fun duplicate(dropped: Contract, kept: Contract): ContractWarning =
+        if (dropped.origin?.format == ContractFormat.OUTLINE_CARD && kept.origin?.format != ContractFormat.OUTLINE_CARD) {
+            ContractWarning(
+                "Outline card '${dropped.path}' is overridden by the contract at ${where(kept.origin)}",
+                Severity.INFO,
+                dropped.origin.file,
+                dropped.origin.line,
+            )
+        } else {
+            ContractWarning(
+                "Duplicate contract path '${dropped.path}' (already used at ${where(kept.origin)}); this contract is ignored",
+                Severity.ERROR,
+                dropped.origin?.file,
+                dropped.origin?.line,
+            )
+        }
 
     /** `file:line`, `file`, or the format name when the contract did not come from a file. */
     fun where(origin: ContractOrigin?): String = when {

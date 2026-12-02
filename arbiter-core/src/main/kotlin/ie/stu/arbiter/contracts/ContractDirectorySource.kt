@@ -25,8 +25,10 @@ import java.util.concurrent.ConcurrentHashMap
  * [lint] reports unknown and ambiguous chapter references (with a did-you-mean), files that declare no chapter,
  * and unreadable or malformed files.
  *
- * Thread-safe. The only state is a record of what each file declared when last read, so [affectedChapters] can
- * report the chapters a file applied to before an edit as well as after it.
+ * Thread-safe. The only state is a record of what each file declared when its last change was routed (seeded by
+ * the first read of each file), so [affectedChapters] can report the chapters a file applied to before an edit as
+ * well as after it. Ordinary reads never overwrite it: a verification that re-reads an edited file before the edit
+ * is routed must not erase the chapter the file used to apply to (decision 0901).
  *
  * @property directory the contracts directory.
  * @param projectDir files inside it are shown relative to it (with `/`); null shows absolute paths.
@@ -40,6 +42,7 @@ class ContractDirectorySource(
 
     private val dir: Path = directory.toAbsolutePath().normalize()
     private val base: Path? = projectDir?.toAbsolutePath()?.normalize()
+    /** What each file declared when its last change was routed; reads only seed missing entries. */
     private val lastSeen = ConcurrentHashMap<Path, Attribution>()
 
     /** Which chapters a file's contracts and warnings go to. */
@@ -117,16 +120,17 @@ class ContractDirectorySource(
     }
 
     /**
-     * The chapters [changedFile] named before the change (as last read) and after it (read now). Null (= all
-     * chapters) when the file's contracts or errors apply to every chapter, or when a deleted file was never
-     * read. Empty for files outside the directory or not contract files.
+     * The chapters [changedFile] named before the change (as when its previous change was routed, or as first
+     * read) and after it (read now); the "after" becomes the new "before". Null (= all chapters) when the file's
+     * contracts or errors apply to every chapter, or when a deleted file was never read. Empty for files outside
+     * the directory or not contract files.
      */
     override fun affectedChapters(changedFile: Path, chapters: List<ChapterRef>): Set<String>? {
         val file = changedFile.toAbsolutePath().normalize()
         if (file.parent != dir || !isCandidateName(file)) return emptySet()
         val before = lastSeen[file]
         val after: Attribution? = if (Files.isRegularFile(file)) {
-            load(file).attribution
+            load(file).attribution.also { lastSeen[file] = it }
         } else {
             lastSeen.remove(file)
             null
@@ -166,7 +170,7 @@ class ContractDirectorySource(
         val display = display(path)
         val content = ContractFiles.read(path, display)
         val attribution = attribute(content, display)
-        lastSeen[path.toAbsolutePath().normalize()] = attribution
+        lastSeen.putIfAbsent(path.toAbsolutePath().normalize(), attribution)
         return LoadedFile(display, content, attribution)
     }
 

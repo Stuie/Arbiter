@@ -214,4 +214,19 @@ class ContractDirectorySourceTest {
         assertEquals(emptySet(), source.affectedChapters(dir.resolve("README.md"), refs))
         assertEquals(emptySet(), source.affectedChapters(project.resolve("draft.md"), refs))
     }
+
+    @Test
+    fun `a read between an edit and its routing does not lose the chapter the file used to name`() {
+        // Watch mode: a run still in progress re-reads the directory after the edit, before the change is routed.
+        val a = file("a.yaml", "chapter: ch-one\nmust_occur:\n  - \"x happens here\"\n")
+        val source = source()
+        source.contractsFor(three)
+
+        a.writeText("chapter: ch-two\nmust_occur:\n  - \"x happens here\"\n")
+        source.contractsFor(three)
+        source.lint(refs)
+
+        assertEquals(setOf("ch-one", "ch-two"), source.affectedChapters(a, refs))
+        assertEquals(setOf("ch-two"), source.affectedChapters(a, refs), "the routed state is now the new one")
+    }
 }

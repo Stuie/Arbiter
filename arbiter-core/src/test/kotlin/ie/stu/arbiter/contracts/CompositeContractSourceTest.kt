@@ -50,9 +50,23 @@ class CompositeContractSourceTest {
 
         assertEquals(listOf("From the YAML file", "Another card"), set.contracts.map { it.description })
         assertEquals(listOf("c.yaml", "outline cards"), set.sources)
+        val note = set.warnings.single()
+        assertEquals(Severity.INFO, note.severity, "a contract file overriding an outline card is intended (decision 0305)")
+        assertTrue("overridden" in note.message && "c.yaml:4" in note.message, note.message)
+        assertTrue(!set.hasErrors)
+    }
+
+    @Test
+    fun `the same path in two contract files is still an ERROR`() {
+        val a = Fixed(TestContracts.set(TestContracts.contract("must_occur[0]", "First", origin = ContractOrigin(ContractFormat.YAML, "a.yaml", 2))))
+        val b = Fixed(TestContracts.set(TestContracts.contract("must_occur[0]", "Second", origin = ContractOrigin(ContractFormat.MARKDOWN, "b.md", 3))))
+
+        val set = CompositeContractSource(listOf(a, b), linter = null).contractsFor(chapter)
+
+        assertEquals(listOf("First"), set.contracts.map { it.description })
         val error = set.warnings.single()
         assertEquals(Severity.ERROR, error.severity)
-        assertTrue("c.yaml:4" in error.message, error.message)
+        assertTrue("a.yaml:2" in error.message && error.file == "b.md", error.message)
     }
 
     @Test

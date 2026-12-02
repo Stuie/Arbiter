@@ -143,7 +143,8 @@ class ContractSourcesTest {
         val set = ContractSources.create(ContractsConfig(), project).contractsFor(TestChapters.chapter(notes = listOf(card)))
 
         assertEquals(listOf("From the file, written out in full"), set.contracts.map { it.description })
-        assertEquals(Severity.ERROR, set.warnings.single { it.severity == Severity.ERROR }.severity)
+        assertFalse(set.hasErrors, "overriding a card is intended (decision 0905)")
+        assertTrue(set.warnings.single { it.severity == Severity.INFO && "overridden" in it.message }.message.contains("ch1.yaml"))
     }
 
     @Test

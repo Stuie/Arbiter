@@ -45,24 +45,7 @@ class FolderSource(
     private class Entry(val ref: ChapterRef, val dir: Path)
 
     /** The effective chapters folder. */
-    private fun root(): Path {
-        val nested = configuredRoot.resolve("chapters")
-        return if (nested.isDirectory() && listChapterDirs(configuredRoot).isEmpty()) nested else configuredRoot
-    }
-
-    private fun listChapterDirs(dir: Path): List<Path> {
-        if (!dir.isDirectory()) return emptyList()
-        return try {
-            Files.list(dir).use { stream ->
-                stream.filter { it.isDirectory() && !it.name.startsWith(".") && isChapterDir(it) }.toList()
-            }
-        } catch (e: IOException) {
-            throw FileReadException(dir.toString(), e)
-        }
-    }
-
-    private fun isChapterDir(dir: Path): Boolean =
-        (DRAFTS + CONTRACT_FILES).any { dir.resolve(it).isRegularFile() }
+    private fun root(): Path = chaptersRoot(configuredRoot)
 
     private fun entries(): List<Entry> {
         val root = root()
@@ -116,10 +99,37 @@ class FolderSource(
         return setOf(known ?: dirName.takeIf { ChapterRef.ID_PATTERN.matches(it) } ?: ChapterRef.slugify(dirName))
     }
 
-    private companion object {
-        const val DRAFT_MD = "draft.md"
-        val DRAFTS = listOf(DRAFT_MD, "draft.txt")
-        val CONTRACT_FILES = listOf("contracts.yaml", "contracts.yml", "contracts.md")
+    internal companion object {
+        private const val DRAFT_MD = "draft.md"
+        private val DRAFTS = listOf(DRAFT_MD, "draft.txt")
+        private val CONTRACT_FILES = listOf("contracts.yaml", "contracts.yml", "contracts.md")
+
+        /**
+         * The effective chapters folder for a `folder` source configured with [configured]: [configured] itself,
+         * or its `chapters` subfolder when [configured] has no chapter folders but holds a `chapters` folder (so
+         * the novel's own folder works too). Shared with the per-folder contract source so both agree.
+         *
+         * @throws FileReadException if [configured] cannot be listed.
+         */
+        fun chaptersRoot(configured: Path): Path {
+            val nested = configured.resolve("chapters")
+            return if (nested.isDirectory() && listChapterDirs(configured).isEmpty()) nested else configured
+        }
+
+        /** The chapter folders directly in [dir]: not hidden, holding a draft or a contracts file. */
+        private fun listChapterDirs(dir: Path): List<Path> {
+            if (!dir.isDirectory()) return emptyList()
+            return try {
+                Files.list(dir).use { stream ->
+                    stream.filter { it.isDirectory() && !it.name.startsWith(".") && isChapterDir(it) }.toList()
+                }
+            } catch (e: IOException) {
+                throw FileReadException(dir.toString(), e)
+            }
+        }
+
+        private fun isChapterDir(dir: Path): Boolean =
+            (DRAFTS + CONTRACT_FILES).any { dir.resolve(it).isRegularFile() }
 
         /** Compares names with digit runs compared as numbers (`2` < `10`), then case-insensitively. */
         fun naturalCompare(a: String, b: String): Int {

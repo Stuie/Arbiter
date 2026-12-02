@@ -1,6 +1,8 @@
 package ie.stu.arbiter.contracts
 
+import ie.stu.arbiter.FileReadException
 import ie.stu.arbiter.ingest.ChapterRef
+import ie.stu.arbiter.ingest.FolderSource
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.ingest.WatchTarget
 import java.io.IOException
@@ -11,8 +13,10 @@ import java.nio.file.Path
  * Contracts that live inside each chapter folder of a `folder` manuscript source (the CLAUDE.md layout
  * `chapters/NN/draft.md` + `chapters/NN/contracts.yaml`; decision 0304).
  *
- * - A chapter's folder is the folder directly under [root] that holds one of the chapter's source files; failing
- *   that, the folder whose name, or slugified name, equals the chapter id.
+ * - The chapters folder is the one the `folder` manuscript source uses: [root], or its `chapters` subfolder when
+ *   [root] has no chapter folders but holds a `chapters` folder ([FolderSource.chaptersRoot]; decision 0900).
+ * - A chapter's folder is the folder directly under the chapters folder that holds one of the chapter's source
+ *   files; failing that, the folder whose name, or slugified name, equals the chapter id.
  * - The folder's `contracts.yaml`, `contracts.yml` and `contracts.md` (any that exist, in that order) apply to
  *   that chapter without a `chapter:` key. Several files merge; a repeated path is an ERROR and the later
  *   contract is dropped.
@@ -20,7 +24,7 @@ import java.nio.file.Path
  *
  * [lint] reports contract files in folders that are not chapters, and unreadable or malformed files.
  *
- * @property root the chapters root (the `folder` source's path).
+ * @property root the `folder` source's configured path (the chapters folder, or the novel folder holding it).
  * @param projectDir files inside it are shown relative to it (with `/`); null shows absolute paths.
  */
 class FolderContractSource(
@@ -28,8 +32,16 @@ class FolderContractSource(
     projectDir: Path? = null,
 ) : ContractSource {
 
-    private val rootDir: Path = root.toAbsolutePath().normalize()
+    private val configuredRoot: Path = root.toAbsolutePath().normalize()
     private val base: Path? = projectDir?.toAbsolutePath()?.normalize()
+
+    /** The effective chapters folder, worked out on every call like the manuscript source does. */
+    private val rootDir: Path
+        get() = try {
+            FolderSource.chaptersRoot(configuredRoot)
+        } catch (e: FileReadException) {
+            configuredRoot
+        }
 
     override fun contractsFor(chapter: ManuscriptChapter): ContractSet {
         val folder = folderFor(chapter) ?: return ContractSet.EMPTY
@@ -56,6 +68,7 @@ class FolderContractSource(
     )
 
     override fun lint(chapters: List<ChapterRef>): List<ContractWarning> {
+        val rootDir = rootDir
         if (!Files.isDirectory(rootDir)) return emptyList()
         val folders = try {
             ContractFiles.list(rootDir) { Files.isDirectory(it) }
@@ -100,6 +113,7 @@ class FolderContractSource(
     }
 
     private fun folderFor(chapter: ManuscriptChapter): Path? {
+        val rootDir = rootDir
         chapter.sourceFiles
             .map { it.toAbsolutePath().normalize() }
             .firstOrNull { it.parent?.parent == rootDir }

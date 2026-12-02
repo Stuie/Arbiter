@@ -44,6 +44,23 @@ class FolderContractSourceTest {
     }
 
     @Test
+    fun `a source path naming the novel folder uses its chapters folder, like the folder manuscript source`() {
+        val draft = folderFile("01", "draft.md", "Prose.")
+        folderFile("01", "contracts.yaml", "must_occur:\n  - \"Renick leaves town\"\n")
+        project.resolve("notes").createDirectories()
+        val novel = FolderContractSource(project, project)   // `source: {type: folder, path: .}`
+
+        assertEquals(listOf("Renick leaves town"), novel.contractsFor(chapter("01", 1, listOf(draft))).contracts.map { it.description })
+        assertEquals(1, novel.contractsFor(chapter("01", 1)).contracts.size)
+        assertTrue(novel.watchTargets().single().matches(root.resolve("01/contracts.yaml")))
+        assertEquals(setOf("01"), novel.affectedChapters(root.resolve("01/contracts.yaml"), listOf(chapter("01", 1).ref)))
+
+        folderFile("99", "contracts.yaml", "must_occur:\n  - \"Orphan contract\"\n")
+        val lint = novel.lint(listOf(chapter("01", 1).ref))
+        assertEquals("chapters/99/contracts.yaml", lint.single().file)
+    }
+
+    @Test
     fun `the folder is found from the chapter's source files first, then by slugified name`() {
         val draft = folderFile("Chapter One", "draft.md", "Prose.")
         folderFile("Chapter One", "contracts.yaml", "must_occur:\n  - \"From the folder\"\n")
