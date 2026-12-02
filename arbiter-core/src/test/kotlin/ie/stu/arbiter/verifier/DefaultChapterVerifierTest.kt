@@ -234,10 +234,10 @@ class DefaultChapterVerifierTest {
     }
 
     @Test
-    fun `a truncated reply is retried once with double the output budget`() = runTest {
+    fun `a truncated reply is retried once with double the output budget and the next seed`() = runTest {
         val llm = FakeLlmClient()
-            .enqueueError(LlmOutputTruncatedException(partialText = "{\"results\":[", outputTokens = 100))
-            .enqueue(LlmResponse(results(item("c1", "fully_met", quote)), outputTokens = 50))
+            .enqueueError(LlmOutputTruncatedException(partialText = "{\"results\":[", outputTokens = 100, promptTokens = 900))
+            .enqueue(LlmResponse(results(item("c1", "fully_met", quote)), promptTokens = 900, outputTokens = 50))
 
         val report = completed(run(llm, contract("must_occur[0]")))
 
@@ -245,23 +245,43 @@ class DefaultChapterVerifierTest {
         assertEquals(2, llm.requestCount)
         assertEquals(2 * llm.requests[0].options.maxOutputTokens!!, llm.requests[1].options.maxOutputTokens)
         assertEquals(llm.requests[0].user, llm.requests[1].user)
+        assertEquals(listOf(42, 43), llm.requests.map { it.options.seed }, "a reasoning loop is not replayed with the same sampling")
         assertEquals(150L, report.stats.outputTokens)
+        assertEquals(1800L, report.stats.promptTokens, "the truncated call's prompt tokens count too")
         assertEquals(2, report.stats.llmCalls)
+        assertTrue(report.warnings.any { "cut off" in it }, report.warnings.toString())
     }
 
     @Test
-    fun `a reply truncated twice is an ERROR for every contract in the call`() = runTest {
+    fun `a single contract truncated twice is an ERROR`() = runTest {
         val llm = FakeLlmClient()
             .enqueueError(LlmOutputTruncatedException())
             .enqueueError(LlmOutputTruncatedException())
 
-        val report = completed(
-            run(llm, contract("must_occur[0]"), contract("must_occur[1]"), options = VerifyOptions(llmOptions = LlmOptions(maxOutputTokens = 1000)))
-        )
+        val report = completed(run(llm, contract("must_occur[0]"), options = VerifyOptions(llmOptions = LlmOptions(maxOutputTokens = 1000))))
 
-        assertTrue(report.results.all { it.status == VerificationStatus.ERROR })
+        assertEquals(VerificationStatus.ERROR, report.results.single().status)
         assertTrue(report.results[0].error!!.contains("2000 tokens"))
         assertEquals(listOf(1000, 2000), llm.requests.map { it.options.maxOutputTokens })
+    }
+
+    @Test
+    fun `a batch truncated twice is checked one contract at a time`() = runTest {
+        val llm = FakeLlmClient()
+            .enqueueError(LlmOutputTruncatedException())
+            .enqueueError(LlmOutputTruncatedException())
+            .enqueueText(results(item("c1", "fully_met", quote)))
+            .enqueueError(LlmOutputTruncatedException())
+            .enqueueError(LlmOutputTruncatedException())
+
+        val events = run(llm, contract("must_occur[0]"), contract("must_occur[1]"), options = VerifyOptions(llmOptions = LlmOptions(maxOutputTokens = 1000)))
+        val report = completed(events)
+
+        assertEquals(listOf(listOf("must_occur[0]", "must_occur[1]"), listOf("must_occur[0]"), listOf("must_occur[1]")), batches(events))
+        assertEquals(listOf(VerificationStatus.SATISFIED, VerificationStatus.ERROR), report.results.map { it.status })
+        assertTrue(report.results[1].error!!.contains("2000 tokens"))
+        assertEquals(listOf(1000, 2000, 1000, 1000, 2000), llm.requests.map { it.options.maxOutputTokens })
+        assertTrue(report.warnings.any { "one at a time" in it }, report.warnings.toString())
     }
 
     @Test

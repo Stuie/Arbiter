@@ -14,6 +14,7 @@ import ie.stu.arbiter.text.TolerantQuoteLocator
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -50,7 +51,7 @@ class EvidenceVerifierTest {
 
     @Test
     fun `a supported verdict whose quotes are not in the text is downgraded to low with a note`() {
-        for (status in listOf(VerificationStatus.SATISFIED, VerificationStatus.PARTIAL, VerificationStatus.VIOLATED)) {
+        for (status in listOf(VerificationStatus.SATISFIED, VerificationStatus.PARTIAL)) {
             val checked = verifier.verify(result(status, "a dragon descended", note = "Seen."), whole)
 
             assertEquals(Confidence.LOW, checked.confidence, "$status")
@@ -61,6 +62,62 @@ class EvidenceVerifierTest {
             )
             assertEquals(status, checked.status, "the verdict itself is not changed")
         }
+    }
+
+    @Test
+    fun `contradicted without a quote found in the text is reported as not found`() {
+        for (category in listOf(ContractCategory.MUST_OCCUR, ContractCategory.STATE_AFTER, ContractCategory.OUTLINE)) {
+            val unquoted = verifier.verify(result(VerificationStatus.VIOLATED, category = category), whole)
+            assertEquals(VerificationStatus.NOT_FOUND, unquoted.status, "$category")
+            assertEquals(Confidence.LOW, unquoted.confidence)
+            assertTrue(unquoted.note!!.contains("reported as not found"), unquoted.note)
+
+            val misquoted = verifier.verify(result(VerificationStatus.VIOLATED, "a dragon descended", category = category), whole)
+            assertEquals(VerificationStatus.NOT_FOUND, misquoted.status)
+            assertEquals(listOf("a dragon descended"), misquoted.evidence.map { it.quote }, "the unverified quote is still shown")
+        }
+
+        val quoted = verifier.verify(result(VerificationStatus.VIOLATED, "He sat down heavily."), whole)
+        assertEquals(VerificationStatus.VIOLATED, quoted.status, "a contradiction the text shows stays")
+        assertEquals(Confidence.HIGH, quoted.confidence)
+
+        val mustNot = verifier.verify(result(VerificationStatus.VIOLATED, category = ContractCategory.MUST_NOT), whole)
+        assertEquals(VerificationStatus.VIOLATED, mustNot.status, "must_not keeps its own rule: present but unquoted is low confidence")
+        assertEquals(Confidence.LOW, mustNot.confidence)
+    }
+
+    @Test
+    fun `quotes joined with an ellipsis are found when every part is found in order`() {
+        val joined = "Renick Val wiped the sweat ... the forged letter folded inside his coat"
+        val located = verifier.locate(joined, whole)
+        assertEquals(
+            TextSpan(chapter.text.indexOf("Renick Val"), chapter.text.indexOf("inside his coat") + "inside his coat".length),
+            located,
+        )
+        assertNull(verifier.locate("the forged letter folded inside his coat … Renick Val wiped the sweat", whole), "out of order")
+        assertNull(verifier.locate("Renick Val wiped the sweat … a dragon descended on the town", whole), "a part is missing")
+        assertNotNull(verifier.locate("“You’re late,” said Mara… “The caravan left at dawn", whole), "short parts and quote marks are fine")
+    }
+
+    @Test
+    fun `quotes that are the requirement or bits of the reply format are left out with a note`() {
+        val contract = TestContracts.contract("must_occur[0]", "Mara gives Renick the forged letter at the tavern")
+        val raw = VerificationResult(
+            contract, VerificationStatus.SATISFIED, Confidence.HIGH,
+            listOf("Mara gives Renick the forged letter", "verdict", "present", "\"],", "He sat down heavily.").map(Evidence::unverified),
+        )
+
+        val checked = verifier.verify(raw, whole)
+
+        assertEquals(listOf("He sat down heavily."), checked.evidence.map { it.quote })
+        assertEquals(Confidence.HIGH, checked.confidence)
+        assertTrue(checked.note!!.contains("left out 4 quotes"), checked.note)
+    }
+
+    @Test
+    fun `a quote with a reply-format tail is still found`() {
+        val span = TestChapters.spanOf(chapter, "He sat down heavily.")
+        assertEquals(span, verifier.locate("\"He sat down heavily.\"],", whole))
     }
 
     @Test

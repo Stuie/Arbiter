@@ -18,6 +18,13 @@ import ie.stu.arbiter.text.QuoteLocator
  * A SATISFIED, PARTIAL or VIOLATED verdict needs support: if none of its quotes is found (or it has none), its
  * confidence is lowered to LOW and a note says why. Verdicts that legitimately need no quote are exempt:
  * NOT_FOUND (there is nothing to quote) and a MUST_NOT verdict of SATISFIED (the forbidden thing is absent).
+ *
+ * Two further rules (decision 0911):
+ * - A requirement answered "contradicted" (positive categories) with no quote found in the text becomes
+ *   NOT_FOUND: models answer "contradicted" for an event that simply does not happen, and a contradiction the
+ *   text really shows can be quoted.
+ * - Unverified quotes that are not evidence at all are left out with a note: the requirement copied back, or
+ *   fragments of the JSON reply (`verdict`, `present`, `"],`).
  */
 class EvidenceVerifier(private val locator: QuoteLocator) {
 
@@ -27,19 +34,46 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
      */
     fun verify(result: VerificationResult, scope: ScopedText): VerificationResult {
         if (result.status == VerificationStatus.ERROR) return result
-        val evidence = result.evidence.map { e -> locate(e.quote, scope)?.let { Evidence.located(e.quote, it) } ?: Evidence.unverified(e.quote) }
-        val checked = result.copy(evidence = evidence)
+        val located = result.evidence.map { e -> locate(e.quote, scope)?.let { Evidence.located(e.quote, it) } ?: Evidence.unverified(e.quote) }
+        val evidence = located.filter { it.verified || !isNotEvidence(it.quote, result.contract.description) }
+        val dropped = located.size - evidence.size
+        val notes = ArrayList<String>()
+        result.note?.takeIf { it.isNotBlank() }?.let { notes += it }
+        if (dropped > 0) {
+            notes += "Arbiter: left out ${if (dropped == 1) "1 quote that was" else "$dropped quotes that were"} not " +
+                "from the chapter (the requirement repeated, or part of the reply's format)."
+        }
+        val checked = result.copy(evidence = evidence, note = notes.joinToString(" ").ifEmpty { null })
         if (!needsQuote(result.contract.category, result.status) || evidence.any { it.verified }) return checked
         val why = if (evidence.isEmpty()) {
-            "the model gave no quote to support this verdict"
+            "the model gave no quote ${if (dropped > 0) "from the chapter " else ""}to support this verdict"
         } else {
             "none of the quoted evidence was found in ${scope.label}"
         }
-        return checked.copy(
-            confidence = Confidence.LOW,
-            note = listOfNotNull(result.note, "Arbiter: $why, so confidence was lowered to low.").joinToString(" "),
-        )
+        if (result.status == VerificationStatus.VIOLATED && Polarity.of(result.contract.category) == Polarity.POSITIVE) {
+            notes += "Arbiter: the model said the text goes against this, but $why, so it is reported as not found."
+            return checked.copy(status = VerificationStatus.NOT_FOUND, confidence = Confidence.LOW, note = notes.joinToString(" "))
+        }
+        notes += "Arbiter: $why, so confidence was lowered to low."
+        return checked.copy(confidence = Confidence.LOW, note = notes.joinToString(" "))
     }
+
+    /**
+     * True when [quote] cannot be evidence from the chapter: the [requirement] copied back (or a part of it), or a
+     * fragment of the reply's JSON (a field name, a verdict word, brackets). Only applied to quotes that were not
+     * found in the text.
+     */
+    private fun isNotEvidence(quote: String, requirement: String): Boolean {
+        val core = squash(quote)
+        if (core.isEmpty() || core in REPLY_WORDS) return true
+        if (JSON_TAIL.containsMatchIn(quote.trim())) return true
+        val req = squash(requirement)
+        return core.length >= MIN_TRIMMED_LENGTH && req.contains(core)
+    }
+
+    /** Lower-cased letters and digits only, single-spaced. */
+    private fun squash(text: String): String =
+        text.lowercase().replace(NON_WORD, " ").trim().replace(SPACES, " ")
 
     /**
      * The span of [quote] within [scope], in chapter coordinates, or null when it is not there.
@@ -55,7 +89,30 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
             val span = locator.locate(candidate, scope.text) ?: continue
             if (span.end <= scope.text.length) return scope.toChapter(span)
         }
-        return null
+        return locateFragments(quote, scope)
+    }
+
+    /**
+     * A quote that joins passages with an ellipsis (`first part ... later part`) is found when every part of at
+     * least [MIN_TRIMMED_LENGTH] characters is found, in order; the span runs from the first part to the last.
+     * Shorter parts are not searched (they would match almost anywhere). Null when the quote has no interior
+     * ellipsis or a part is missing.
+     */
+    private fun locateFragments(quote: String, scope: ScopedText): TextSpan? {
+        val pieces = ELLIPSIS.split(quote)
+        if (pieces.size < 2) return null
+        val parts = pieces.map { it.trim().trim { c -> c in OPENING_QUOTES || c in CLOSING_QUOTES }.trim() }
+            .filter { it.length >= MIN_TRIMMED_LENGTH }
+        if (parts.isEmpty()) return null
+        var from = 0
+        var start = -1
+        for (part in parts) {
+            val span = locator.locate(part, scope.text.substring(from)) ?: return null
+            if (start < 0) start = from + span.start
+            from += span.end
+        }
+        if (from > scope.text.length) return null
+        return scope.toChapter(TextSpan(start, from))
     }
 
     private fun candidates(quote: String): List<String> {
@@ -63,6 +120,8 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
         var trimmed = original
         while (true) {
             val next = trimmed.trim()
+                .trimEnd(',', ']', '}')
+                .trim()
                 .removeSurroundingQuotes()
                 .trim()
                 .removePrefix("...").removePrefix("…")
@@ -89,6 +148,18 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
 
         private const val OPENING_QUOTES = "\"'“‘«„"
         private const val CLOSING_QUOTES = "\"'”’»“"
+
+        private val ELLIPSIS = Regex("\\.\\.\\.|…")
+        private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+        private val SPACES = Regex(" +")
+
+        /** A quote ending like a JSON array or object closing (`"],`, `"}`), which the reply's format leaked into. */
+        private val JSON_TAIL = Regex("\"\\s*[\\]}]\\s*,?\\s*$")
+
+        /** Field names and answer words of the reply format; a "quote" that is only one of these is not evidence. */
+        private val REPLY_WORDS: Set<String> =
+            (Verdict.entries.map { it.wire.replace('_', ' ') } +
+                listOf("id", "quotes", "quote", "verdict", "confidence", "note", "results", "high", "medium", "low")).toSet()
 
         /**
          * True when a verdict must be backed by a verified quote: SATISFIED, PARTIAL and VIOLATED, except a

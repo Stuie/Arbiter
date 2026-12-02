@@ -170,7 +170,9 @@ data class ContractsConfig(
  * @property baseUrl backend base URL; null means the backend default (Ollama: [DEFAULT_OLLAMA_BASE_URL]).
  * @property apiKeyEnv NAME of the environment variable holding the API key; null means the backend default
  *   (`OPENAI_API_KEY` for openai-compatible, `ANTHROPIC_API_KEY` for anthropic, none for Ollama).
- * @property temperature sampling temperature; null means "do not send" (backend default).
+ * @property temperature sampling temperature; null means "do not send" (backend default). Default 1.0: at 0,
+ *   reasoning models such as gpt-oss can repeat one line of reasoning until the output budget runs out, and the
+ *   seed keeps runs reproducible anyway (decision 0909).
  * @property seed sampling seed; null means "do not send".
  * @property contextTokens context window to request; null (`auto` in YAML) lets the client size it per request.
  * @property timeoutSeconds per-request timeout in seconds (plan F13: must reach the HTTP client).
@@ -182,7 +184,7 @@ data class LlmConfig(
     val model: String? = null,
     @SerialName("base_url") val baseUrl: String? = null,
     @SerialName("api_key_env") val apiKeyEnv: String? = null,
-    val temperature: Double? = 0.0,
+    val temperature: Double? = 1.0,
     val seed: Int? = 42,
     @Serializable(with = AutoIntSerializer::class)
     @SerialName("context_tokens") val contextTokens: Int? = null,

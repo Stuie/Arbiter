@@ -110,8 +110,9 @@ internal class VerificationRun(
 
     /**
      * Verifies the contracts at [positions] in one call and records their results; contracts the reply did not
-     * answer usably are retried on their own when the call had more than one. Returns the exception when the
-     * backend became unavailable (the run must stop), else null.
+     * answer usably are retried on their own when the call had more than one, and so are all of them when the
+     * call's reply was cut off twice (decision 0910). Returns the exception when the backend became unavailable
+     * (the run must stop), else null.
      */
     private suspend fun runCall(positions: List<Int>, effort: ReasoningEffort?): ArbiterException? {
         val items = PromptItem.forBatch(positions.map { list[it] })
@@ -123,7 +124,17 @@ internal class VerificationRun(
         when (outcome) {
             is CallOutcome.BackendDown -> return outcome.error
             is CallOutcome.Failed -> {
-                for (pos in positions) record(pos, VerificationResult.error(list[pos], outcome.message, share), fresh = true)
+                if (outcome.truncated && positions.size > 1) {
+                    warn(
+                        "The model's answer for a batch of contracts was cut off twice, so those contracts were " +
+                            "checked one at a time.",
+                    )
+                    for (pos in positions) {
+                        runCall(listOf(pos), effort)?.let { return it }
+                    }
+                } else {
+                    for (pos in positions) record(pos, VerificationResult.error(list[pos], outcome.message, share), fresh = true)
+                }
             }
             is CallOutcome.Replied -> {
                 val reply = ResponseParser.parse(outcome.text, items)
@@ -151,16 +162,20 @@ internal class VerificationRun(
         return null
     }
 
-    /** Sends one request, retrying once with a larger output budget if the reply was cut off. */
+    /**
+     * Sends one request. A reply cut off at the output limit is retried once with a larger budget and the next
+     * seed: a reasoning loop that used up the budget would otherwise often repeat itself (decision 0910).
+     */
     private suspend fun call(items: List<PromptItem>, effort: ReasoningEffort?): CallOutcome {
         val mark = TimeSource.Monotonic.markNow()
         var budget = options.llmOptions.maxOutputTokens ?: OutputBudget.forCall(items.size, effort)
+        var llmOptions = options.llmOptions
         var truncations = 0
         while (true) {
             val request = PromptBuilder.request(
                 chapter,
                 items,
-                options.llmOptions.copy(reasoning = effort, maxOutputTokens = budget),
+                llmOptions.copy(reasoning = effort, maxOutputTokens = budget),
             )
             llmCalls++
             try {
@@ -169,13 +184,17 @@ internal class VerificationRun(
                 return CallOutcome.Replied(response.text, response.warnings, mark.elapsedNow().inWholeMilliseconds)
             } catch (e: LlmOutputTruncatedException) {
                 e.outputTokens?.let { outputTokens = (outputTokens ?: 0L) + it }
+                e.promptTokens?.let { promptTokens = (promptTokens ?: 0L) + it }
                 if (++truncations < 2) {
                     budget = OutputBudget.forRetry(budget)
+                    llmOptions = llmOptions.copy(seed = llmOptions.seed?.let { it + 1 })
+                    warn("A reply from the model was cut off at its output limit and was asked for again with a larger budget.")
                     continue
                 }
                 return CallOutcome.Failed(
                     "The model ran out of output tokens before finishing its answer, even with a budget of $budget tokens.",
                     mark.elapsedNow().inWholeMilliseconds,
+                    truncated = true,
                 )
             } catch (e: ArbiterException) {
                 if (e.isBackendUnavailable) return CallOutcome.BackendDown(e, mark.elapsedNow().inWholeMilliseconds)
@@ -197,7 +216,7 @@ internal class VerificationRun(
         val warnings: List<String> get() = emptyList()
 
         data class Replied(val text: String, override val warnings: List<String>, override val durationMs: Long) : CallOutcome
-        data class Failed(val message: String, override val durationMs: Long) : CallOutcome
+        data class Failed(val message: String, override val durationMs: Long, val truncated: Boolean = false) : CallOutcome
         data class BackendDown(val error: ArbiterException, override val durationMs: Long) : CallOutcome
     }
 

@@ -51,12 +51,15 @@ open class LlmResponseException(
  *
  * @property partialText the text produced before the limit, if any (for diagnostics only).
  * @property outputTokens tokens generated before stopping, if the backend reported it.
+ * @property promptTokens prompt tokens the backend reported for the call, if any (so the run's token totals
+ *   include truncated calls).
  */
 class LlmOutputTruncatedException(
     message: String = "The model ran out of output tokens before finishing its answer",
     val partialText: String? = null,
     val outputTokens: Int? = null,
-    cause: Throwable? = null
+    cause: Throwable? = null,
+    val promptTokens: Int? = null,
 ) : LlmResponseException(message, cause)
 
 /**

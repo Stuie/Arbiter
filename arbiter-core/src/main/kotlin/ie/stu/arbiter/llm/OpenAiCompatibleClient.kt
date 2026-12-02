@@ -240,6 +240,7 @@ class OpenAiCompatibleClient(
                 message = "The model reached its output limit before finishing its answer",
                 partialText = content,
                 outputTokens = outputTokens,
+                promptTokens = promptTokens,
             )
             "content_filter" -> throw LlmResponseException("The server's content filter stopped the reply")
         }

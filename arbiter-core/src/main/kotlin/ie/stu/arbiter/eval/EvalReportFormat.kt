@@ -1,5 +1,6 @@
 package ie.stu.arbiter.eval
 
+import ie.stu.arbiter.model.VerificationStatus
 import kotlinx.serialization.json.Json
 import java.util.Locale
 
@@ -106,7 +107,7 @@ object EvalReportFormat {
                 val runLabel = if (report.repeat > 1) " [run ${r.run}]" else ""
                 val expected = trial.acceptable.joinToString("|") { it.name.lowercase() }
                 val actual = trial.actual?.name?.lowercase() ?: "missing"
-                val confidence = trial.confidence?.let { " (${it.name.lowercase()})" } ?: ""
+                val confidence = trial.confidence?.takeIf { trial.actual != VerificationStatus.ERROR }?.let { " (${it.name.lowercase()})" } ?: ""
                 val mark = when (trial.outcome) {
                     TrialOutcome.PASS -> "ok  "
                     TrialOutcome.FAIL -> "FAIL"

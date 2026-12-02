@@ -196,11 +196,13 @@ class AnthropicClient(
                 message = "The model used its whole output budget of $maxTokens tokens (thinking included) before finishing its answer",
                 partialText = text,
                 outputTokens = outputTokens,
+                promptTokens = promptTokens,
             )
             "model_context_window_exceeded" -> throw LlmOutputTruncatedException(
                 message = "The model filled its context window before finishing its answer",
                 partialText = text,
                 outputTokens = outputTokens,
+                promptTokens = promptTokens,
             )
             "refusal" -> {
                 val details = root["stop_details"] as? JsonObject

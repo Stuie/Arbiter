@@ -67,7 +67,7 @@ class OpenAiCompatibleClientTest {
         val body = request.bodyJson()
         assertEquals("gpt-test", body["model"]!!.jsonPrimitive.content)
         assertEquals(listOf("system", "user"), body["messages"]!!.jsonArray.map { it.jsonObject["role"]!!.jsonPrimitive.content })
-        assertEquals(0.0, body["temperature"]!!.jsonPrimitive.content.toDouble())
+        assertEquals(1.0, body["temperature"]!!.jsonPrimitive.content.toDouble())
         assertEquals(42, body["seed"]!!.jsonPrimitive.int)
         assertEquals(900, body["max_completion_tokens"]!!.jsonPrimitive.int, "OpenAI's own API takes max_completion_tokens")
         assertNull(body["max_tokens"])

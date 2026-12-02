@@ -173,9 +173,15 @@ class EvalRunner(
                         aborted = "the LLM backend became unavailable during ${case.name} run $run: ${failure!!.message}"
                     }
                 }
+                val loadWarnings = prep.chapter.warnings + prep.contracts.warnings.map { it.render() }
+                // Warnings raised while verifying (a cut-off reply asked for again, a batch split into single
+                // calls) are listed per run, so retries show in the eval report.
+                val runWarnings = runs.flatMap { r ->
+                    r.report?.warnings.orEmpty().filter { it !in loadWarnings }.map { "run ${r.run}: $it" }
+                }
                 outcomes += CaseOutcome(
                     case, prep.chapter.ref, prep.chapter.sourceDescription, prep.contracts, runs,
-                    warnings = prep.chapter.warnings + prep.contracts.warnings.map { it.render() },
+                    warnings = loadWarnings + runWarnings,
                 )
             }
 

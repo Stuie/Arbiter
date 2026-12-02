@@ -53,10 +53,11 @@ class ArbiterWatchTest {
         return loader.load(dir)
     }
 
-    /** Answers `contradicted` when the chapter mentions a storm, `fully_met` otherwise. */
+    /** Answers `contradicted`, quoting the storm, when the chapter mentions one; `fully_met` otherwise. */
     private fun stormyModel(): FakeLlmClient = FakeLlmClient().respondWith { request ->
-        val verdict = if ("storm" in FacadeFixtures.chapterBlock(request)) "contradicted" else "fully_met"
-        val items = Replies.contractsIn(request).map { (id, _) -> Replies.item(id, verdict) }
+        val storm = FacadeFixtures.chapterBlock(request).lines().firstOrNull { "storm" in it }?.trim()
+        val verdict = if (storm != null) "contradicted" else "fully_met"
+        val items = Replies.contractsIn(request).map { (id, _) -> Replies.item(id, verdict, *listOfNotNull(storm).toTypedArray()) }
         LlmResponse(Replies.results(*items.toTypedArray()), finishReason = LlmResponse.FINISH_STOP)
     }
 

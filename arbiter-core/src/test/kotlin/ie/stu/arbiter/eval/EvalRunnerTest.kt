@@ -19,6 +19,7 @@ import ie.stu.arbiter.testing.FakeLlmClient
 import ie.stu.arbiter.testing.TestChapters
 import ie.stu.arbiter.testing.TestContracts
 import ie.stu.arbiter.verifier.VerificationEvent
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -195,7 +196,7 @@ class EvalRunnerTest {
         assertEquals("fake", report.backend)
         assertEquals("fake-model", report.model)
         assertEquals(1.0, report.agreement?.rate)
-        assertTrue(llm.requests.all { it.options.temperature == 0.0 }, "the eval passes the verify options' LLM options")
+        assertTrue(llm.requests.all { it.options.temperature == 1.0 }, "the eval passes the verify options' LLM options")
     }
 
     @Test
@@ -336,6 +337,28 @@ class EvalRunnerTest {
         val unnamed = EvalFixtures.case("pick", expect("must_occur[0]", SATISFIED))
         val error = runner.runToReport(listOf(unnamed)).cases.single().error!!
         assertTrue("must name its chapter" in error, error)
+    }
+
+    @Test
+    fun `warnings raised while verifying, such as retries, are listed per run`() = runTest {
+        val scripted = ScriptedVerifier { c, _ -> ScriptedVerifier.result(c, SATISFIED) }
+        val retrying = object : ie.stu.arbiter.verifier.ChapterVerifier {
+            override fun verify(
+                chapter: ie.stu.arbiter.ingest.ManuscriptChapter,
+                contracts: ie.stu.arbiter.contracts.ContractSet,
+                options: ie.stu.arbiter.verifier.VerifyOptions,
+            ) = scripted.verify(chapter, contracts, options).map { e ->
+                if (e is VerificationEvent.Completed) {
+                    VerificationEvent.Completed(e.chapter, e.report.copy(warnings = e.report.warnings + "A reply was cut off"))
+                } else {
+                    e
+                }
+            }
+        }
+        val report = EvalRunner(retrying, MemorySources(listOf(chapter), contracts)).runToReport(listOf(case), EvalOptions(repeat = 2))
+
+        assertEquals(listOf("run 1: A reply was cut off", "run 2: A reply was cut off"), report.cases.single().warnings)
+        assertTrue(report.warnings.contains("tavern: run 2: A reply was cut off"), report.warnings.toString())
     }
 
     @Test

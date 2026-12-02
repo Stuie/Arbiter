@@ -148,6 +148,7 @@ class OllamaClient(
                     "before finishing its answer",
                 partialText = content,
                 outputTokens = parsed.evalCount,
+                promptTokens = parsed.promptEvalCount,
             )
         }
         truncationWarning(parsed.promptEvalCount, numCtx, estimatedPrompt)?.let { warnings += it }

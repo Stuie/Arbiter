@@ -80,7 +80,9 @@ class VerifyCommandTest {
         assertEquals(0, cli(dir, model(notFound)).run("verify", "--no-cache", "--fail-on", "never").statusCode)
         assertEquals(0, cli(dir, model(notFound)).run("verify", "--no-cache", "--fail-on", "violated").statusCode)
 
-        val contradicted = { path: String -> if (path == "must_occur[0]") Answer("contradicted") else CliTestSupport.allMet(path) }
+        val contradicted = { path: String ->
+            if (path == "must_occur[0]") Answer("contradicted", listOf("Mara found the forged letter under the bar")) else CliTestSupport.allMet(path)
+        }
         val violated = cli(dir, model(contradicted)).run("verify", "--no-cache", "--fail-on", "violated")
         assertEquals(1, violated.statusCode)
         assertContains(violated.stdout, "[!!] must_occur[0]: violated")

@@ -84,7 +84,7 @@ class OllamaClientTest {
         // A tiny prompt plus the default 8192-token output budget rounds up to 9216.
         assertEquals(9216, options["num_ctx"]!!.jsonPrimitive.int)
         assertEquals(OllamaClient.DEFAULT_MAX_OUTPUT_TOKENS, options["num_predict"]!!.jsonPrimitive.int)
-        assertEquals(0.0, options["temperature"]!!.jsonPrimitive.content.toDouble())
+        assertEquals(1.0, options["temperature"]!!.jsonPrimitive.content.toDouble())
         assertEquals(42, options["seed"]!!.jsonPrimitive.int)
 
         assertEquals("{\"ok\":true}", response.text)

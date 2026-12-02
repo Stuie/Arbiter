@@ -100,7 +100,7 @@ class ProjectConfigParserTest {
         assertEquals(LlmConfig(), config.llm)
         assertEquals(VerifyConfig(), config.verify)
         assertEquals(CacheConfig(), config.cache)
-        assertEquals(0.0, config.llm.temperature)
+        assertEquals(1.0, config.llm.temperature, "decision 0909")
         assertEquals(42, config.llm.seed)
         assertEquals(300, config.llm.timeoutSeconds)
     }

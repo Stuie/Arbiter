@@ -79,6 +79,7 @@ class EvalReportFormatTest {
         assertTrue("MISS tavern [run 1] state_after[9]: expected satisfied, got missing" in text, text)
         assertTrue("why missing: no contract with this path" in text, text)
         assertTrue("error: scripted error" in text, text)
+        assertTrue("must_achieve[0].voice: expected satisfied|partial, got error\n" in text, "an ERROR has no confidence to show:\n$text")
         assertTrue("tags: trap" in text)
         assertFalse("ok   tavern" in text, "passing trials are hidden by default")
         assertTrue("ok   tavern [run 1] must_occur[0]" in EvalReportFormat.text(report, showPassing = true))

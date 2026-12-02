@@ -71,7 +71,8 @@ data class LlmRequest(
 /**
  * Sampling and budget options. A null value means "do not send this parameter" (backend default applies).
  *
- * @property temperature sampling temperature; default 0 for reproducible verdicts (plan F02).
+ * @property temperature sampling temperature; default 1.0, the value gpt-oss is meant to sample at (temperature 0
+ *   makes its reasoning loop; decision 0909). With [seed], a run is still reproducible on one machine (plan F02).
  * @property seed sampling seed; default 42.
  * @property maxOutputTokens cap on generated tokens (including reasoning tokens where the backend counts them);
  *   null lets the client pick a safe default for the backend.
@@ -81,7 +82,7 @@ data class LlmRequest(
  *   support it (plan F17) and otherwise ignore it, adding a note to [LlmResponse.warnings].
  */
 data class LlmOptions(
-    val temperature: Double? = 0.0,
+    val temperature: Double? = 1.0,
     val seed: Int? = 42,
     val maxOutputTokens: Int? = null,
     val contextTokens: Int? = null,
