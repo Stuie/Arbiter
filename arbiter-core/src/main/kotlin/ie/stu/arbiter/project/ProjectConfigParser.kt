@@ -1,6 +1,7 @@
 package ie.stu.arbiter.project
 
 import com.charleskorn.kaml.EmptyYamlDocumentException
+import com.charleskorn.kaml.InvalidPropertyValueException
 import com.charleskorn.kaml.PolymorphismStyle
 import com.charleskorn.kaml.UnknownPropertyException
 import com.charleskorn.kaml.Yaml
@@ -37,7 +38,7 @@ object ProjectConfigParser {
     /**
      * Parses [text] into a validated [ProjectConfig].
      *
-     * @param text the YAML content.
+     * @param text the YAML content; a leading byte-order mark is ignored (Windows editors write one).
      * @param file display name/path of the file, used in error messages (default `arbiter.yaml`).
      * @throws ConfigException for malformed YAML, unknown keys, missing `source`, wrong value types, or any
      *   failed semantic check. The message names the file and line where known (problems listed in file
@@ -45,7 +46,7 @@ object ProjectConfigParser {
      */
     fun parse(text: String, file: String = ProjectConfig.FILE_NAME): ProjectConfig {
         val root: YamlNode = try {
-            yaml.parseToYamlNode(text)
+            yaml.parseToYamlNode(text.removePrefix(BOM))
         } catch (e: EmptyYamlDocumentException) {
             throw ConfigException("$file is empty: it needs at least a 'source:' section", file, null, e)
         } catch (e: YamlException) {
@@ -71,17 +72,32 @@ object ProjectConfigParser {
         return config
     }
 
+    /**
+     * The [ConfigException] for a kaml error. kaml reports an unknown key inside a section (`llm.api_key`) as an
+     * [InvalidPropertyValueException] for the section, caused by the [UnknownPropertyException]; the cause chain
+     * is searched so nested keys get the same messages as top-level ones (decision 0904).
+     */
     private fun wrap(e: YamlException, file: String): ConfigException {
+        val chain = generateSequence<Throwable>(e) { it.cause }.take(MAX_CAUSES).toList()
+        val unknown = chain.filterIsInstance<UnknownPropertyException>().firstOrNull()
+        val sections = chain.takeWhile { it !== unknown }.filterIsInstance<InvalidPropertyValueException>()
+            .map { it.propertyName }
+        val where = if (sections.isEmpty()) "" else " in '${sections.joinToString(".")}'"
         val detail = when {
-            e is UnknownPropertyException && e.propertyName.lowercase().replace('-', '_') in API_KEY_NAMES ->
+            unknown != null && unknown.propertyName.lowercase().replace('-', '_') in API_KEY_NAMES ->
                 "API keys are never read from $file. Put the key in an environment variable and set " +
                     "'api_key_env' to that variable's name."
-            e is UnknownPropertyException ->
-                "unknown key '${e.propertyName}'. Valid keys here: ${e.validPropertyNames.sorted().joinToString(", ")}"
+            unknown != null ->
+                "unknown key '${unknown.propertyName}'$where. Valid keys here: " +
+                    unknown.validPropertyNames.sorted().joinToString(", ")
             else -> e.message?.substringBefore("\n") ?: e.toString()
         }
-        return ConfigException("$file, line ${e.line}: $detail", file, e.line, e)
+        val line = unknown?.line ?: e.line
+        return ConfigException("$file, line $line: $detail", file, line, e)
     }
+
+    private const val BOM = "\uFEFF"
+    private const val MAX_CAUSES = 16
 
     private val API_KEY_NAMES = setOf("api_key", "apikey", "key", "token", "api_token", "secret")
 
@@ -135,7 +151,14 @@ object ProjectConfigParser {
                     }
                 }
                 is IngestRule.DropBlocksMatching -> patternProblems(rule.pattern, label)?.let { problem(it, *at) }
-                is IngestRule.Replace -> patternProblems(rule.pattern, label)?.let { problem(it, *at) }
+                is IngestRule.Replace -> {
+                    val patternProblem = patternProblems(rule.pattern, label)
+                    if (patternProblem != null) {
+                        problem(patternProblem, *at)
+                    } else {
+                        rule.replacementProblem()?.let { problem("$label: invalid 'with' replacement: $it", *at) }
+                    }
+                }
                 is IngestRule.DropBetween -> {
                     if (rule.start.isEmpty()) problem("$label: start marker must not be empty", *at)
                     if (rule.end.isEmpty()) problem("$label: end marker must not be empty", *at)

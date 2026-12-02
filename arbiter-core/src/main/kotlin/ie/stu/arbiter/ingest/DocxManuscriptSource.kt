@@ -59,10 +59,16 @@ class DocxManuscriptSource(
 
     private fun parse(): Parsed {
         val content = DocxReader.read(file)
+        // Element rules first, so headings (titles, ids, pattern matches) never include tracked deletions or
+        // hidden text (decision 0902).
+        pipeline.applyElementRules(content.body)
         val elements = content.body.children().toList()
         val units = elements.map { el ->
-            val level = if (el.normalName().startsWith("h")) el.attr("data-level").toIntOrNull() else null
-            ChapterSplitter.Unit(level, el.text())
+            val text = el.text()
+            // A heading-styled paragraph with no text (Word leaves one around a page break) is not a heading,
+            // as in Markdown; otherwise it would start an empty chapter and shift every later chapter's order.
+            val level = if (el.normalName().startsWith("h") && text.isNotBlank()) el.attr("data-level").toIntOrNull() else null
+            ChapterSplitter.Unit(level, text)
         }
         val plan = ChapterSplitter.plan(units, split, splitPattern)
         val titles = plan.chapters.map { seg -> seg.title?.let { pipeline.cleanInline(it) ?: it } }

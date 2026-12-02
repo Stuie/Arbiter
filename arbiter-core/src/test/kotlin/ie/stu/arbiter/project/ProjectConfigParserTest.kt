@@ -197,8 +197,45 @@ class ProjectConfigParserTest {
         val e = assertFailsWith<ConfigException> {
             ProjectConfigParser.parse("source: {type: file, path: x}\nllm:\n  backend: anthropic\n  api_key: sk-secret\n")
         }
-        assertTrue(e.message!!.contains("api_key_env"), e.message)
+        assertTrue(e.message!!.contains("API keys are never read from"), e.message)
+        assertTrue(e.message!!.contains("environment variable"), e.message)
+        assertEquals(4, e.line)
         assertFalse(e.message!!.contains("sk-secret"), "the key value must never be echoed")
+    }
+
+    @Test
+    fun `unknown keys inside a section name the key, the section and the valid keys`() {
+        val e = assertFailsWith<ConfigException> {
+            ProjectConfigParser.parse("source: {type: file, path: x}\nllm:\n  backend: ollama\n  temprature: 0.5\n")
+        }
+        assertEquals(4, e.line)
+        assertTrue(e.message!!.contains("unknown key 'temprature' in 'llm'. Valid keys here:"), e.message)
+        assertTrue(e.message!!.contains("temperature"), e.message)
+    }
+
+    @Test
+    fun `a leading byte-order mark is ignored`() {
+        val config = ProjectConfigParser.parse("\uFEFFsource:\n  type: file\n  path: draft.md\n")
+        assertEquals("draft.md", config.source.path)
+    }
+
+    @Test
+    fun `replace rules with a replacement that cannot work are config errors`() {
+        for (with in listOf("costs $5", "trailing \\", "lone $", "\${missing}")) {
+            val e = assertFailsWith<ConfigException>(with) {
+                ProjectConfigParser.parse(
+                    "source: {type: file, path: x}\ningest:\n  rules:\n    - type: replace\n      pattern: \"T(K)\"\n" +
+                        "      with: '$with'\n",
+                )
+            }
+            assertTrue(e.message!!.contains("ingest.rules[0] (replace): invalid 'with' replacement"), e.message)
+            assertEquals(4, e.line)
+        }
+        val ok = ProjectConfigParser.parse(
+            "source: {type: file, path: x}\ningest:\n  rules:\n    - type: replace\n      pattern: \"T(?<x>K)\"\n" +
+                "      with: '$1 \${x} \\\$5'\n",
+        )
+        assertEquals(1, ok.ingest.rules.size)
     }
 
     @Test

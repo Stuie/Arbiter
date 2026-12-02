@@ -105,12 +105,19 @@ class IngestPipeline(
     }
 
     /**
-     * A one-line text (a chapter title taken from a heading) with the `replace` rules applied and whitespace
-     * collapsed. Returns null when nothing is left.
+     * A one-line text (a chapter title taken from a heading) with the `replace` and `drop-between` rules applied
+     * (so comments such as `<!-- … -->` never reach a title or id; decision 0902) and whitespace collapsed.
+     * `drop-blocks-matching` does not apply: a title is not a block. Returns null when nothing is left.
      */
     fun cleanInline(text: String): String? {
         var s = text
-        for (rule in textRules) if (rule is CompiledRule.Replace) s = rule.regex.replace(s, rule.replacement)
+        for (rule in textRules) {
+            s = when (rule) {
+                is CompiledRule.Replace -> rule.replace(s)
+                is CompiledRule.DropBetween -> rule.apply(listOf(Block(BlockKind.HEADING, s)), ArrayList()).firstOrNull()?.text ?: ""
+                is CompiledRule.DropBlocks -> s
+            }
+        }
         return NoteAnchors.strip(s).replace(Regex("\\s+"), " ").trim().ifEmpty { null }
     }
 
@@ -311,9 +318,15 @@ class IngestPipeline(
                 } else if (prevIsGap && (next == ' ' || next == '\t' || next == '\u00A0')) {
                     skipSpace = true
                 } else if (next == '\u00A0') {
-                    // Old Neo flags parked a no-break space after themselves; it is an ordinary space.
+                    // Old Neo flags parked a no-break space after themselves; it is an ordinary space. Every
+                    // anchor in the run (not only this one) sits here, since the loop jumps past them all.
                     skipSpace = false
-                    anchors += note to out.length
+                    var k = i
+                    while (k < j) {
+                        val anchorCp = source.codePointAt(k)
+                        anchors += NoteAnchors.indexOf(anchorCp) to out.length
+                        k += Character.charCount(anchorCp)
+                    }
                     out.append(' ')
                     i = j + 1
                     continue
@@ -354,8 +367,10 @@ class IngestPipeline(
         }
 
         class Replace(val regex: Regex, val replacement: String) : CompiledRule {
+            fun replace(text: String): String = regex.replace(text, replacement)
+
             override fun apply(blocks: List<Block>, warnings: MutableList<String>): List<Block> = blocks.map { b ->
-                if (b.kind == BlockKind.SCENE_BREAK) b else b.copy(text = regex.replace(b.text, replacement))
+                if (b.kind == BlockKind.SCENE_BREAK) b else b.copy(text = replace(b.text))
             }
         }
 
@@ -432,7 +447,13 @@ class IngestPipeline(
 
     private fun compile(rule: IngestRule): CompiledRule = when (rule) {
         is IngestRule.DropBlocksMatching -> CompiledRule.DropBlocks(regex("drop-blocks-matching", rule.pattern))
-        is IngestRule.Replace -> CompiledRule.Replace(regex("replace", rule.pattern), rule.replacement)
+        is IngestRule.Replace -> {
+            val regex = regex("replace", rule.pattern)
+            rule.replacementProblem()?.let {
+                throw ConfigException("replace: invalid replacement '${rule.replacement}': $it")
+            }
+            CompiledRule.Replace(regex, rule.replacement)
+        }
         is IngestRule.DropBetween -> {
             if (rule.start.isEmpty() || rule.end.isEmpty()) {
                 throw ConfigException("drop-between: start and end markers must not be empty")

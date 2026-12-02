@@ -118,5 +118,31 @@ sealed interface IngestRule {
         @SerialName("with") val replacement: String = "",
     ) : IngestRule {
         override val isElementRule: Boolean get() = false
+
+        /**
+         * Why [replacement] cannot be used with [pattern], or null when it can (or when [pattern] itself is not a
+         * valid regex, which is reported separately).
+         *
+         * A group the pattern does not have (`$5`), a `$` with no group after it, or a trailing `\` would
+         * otherwise only fail when a chapter is read (decision 0903). The check runs the replacement against an
+         * always-matching variant of [pattern] with the same groups.
+         */
+        fun replacementProblem(): String? {
+            val probe = try {
+                // The empty alternative always matches; the newline ends a `#` comment under the (?x) flag.
+                Regex("(?:$pattern\n)|").toPattern().matcher("")
+            } catch (e: IllegalArgumentException) {
+                return null
+            }
+            if (!probe.find()) return null
+            return try {
+                probe.appendReplacement(StringBuilder(), replacement)
+                null
+            } catch (e: IllegalArgumentException) {
+                e.message?.lineSequence()?.firstOrNull() ?: "invalid replacement"
+            } catch (e: IndexOutOfBoundsException) {
+                e.message?.lineSequence()?.firstOrNull() ?: "it refers to a group the pattern does not have"
+            }
+        }
     }
 }

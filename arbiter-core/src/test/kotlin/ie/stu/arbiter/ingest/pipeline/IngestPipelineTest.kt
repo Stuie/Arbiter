@@ -103,6 +103,18 @@ class IngestPipelineTest {
         assertFailsWith<ConfigException> { IngestPipeline(IngestPreset.NONE, listOf(IngestRule.DropBetween("", "x"))) }
     }
 
+    @Test
+    fun `replace rules whose replacement cannot work fail when the pipeline is built, not when a chapter is read`() {
+        for (bad in listOf("costs $5", "lone $", "trailing \\", "\${nope}")) {
+            val e = assertFailsWith<ConfigException>(bad) { IngestPipeline(IngestPreset.NONE, listOf(IngestRule.Replace("T(K)", bad))) }
+            assertTrue(e.message!!.startsWith("replace: invalid replacement"), e.message)
+        }
+        // (?x) comments and named groups are understood.
+        val ok = IngestPipeline(IngestPreset.NONE, listOf(IngestRule.Replace("(?x) T (?<k>K) # the marker", "[\${k}$1]")))
+        assertEquals("a [KK] b", ok.render(ref, ExtractedChapter(listOf(p("a TK b"))), emptyList(), "test").text)
+        assertEquals(null, IngestRule.Replace("(?<y>a)|b", "\${y}$1").replacementProblem(), "groups that may not take part are fine")
+    }
+
     // --- presets ---
 
     @Test
@@ -212,6 +224,20 @@ class IngestPipelineTest {
     }
 
     @Test
+    fun `every anchor in a run before a no-break space keeps its position`() {
+        val a0 = NoteAnchors.anchor(0)
+        val a1 = NoteAnchors.anchor(1)
+        val chapter = render(
+            IngestPipeline(IngestPreset.NONE),
+            p("word$a0$a1\u00A0next"),
+            notes = listOf(PendingNote(NoteKind.PLACEHOLDER, "flag"), PendingNote(NoteKind.COMMENT, "footnote")),
+        )
+        assertEquals("word next", chapter.text)
+        assertEquals(listOf(4, 4), chapter.notes.map { it.position })
+        assertEquals(listOf("main", "main"), chapter.notes.map { it.sectionId })
+    }
+
+    @Test
     fun `notes for unknown sections become chapter notes with a warning`() {
         val chapter = render(
             IngestPipeline(IngestPreset.NONE),
@@ -259,5 +285,7 @@ class IngestPipelineTest {
         val pipeline = IngestPipeline(IngestPreset.MARKDOWN)
         assertEquals("Chapter One: The Gate", pipeline.cleanInline("Chapter *One*: [The](x) `Gate`"))
         assertEquals(null, pipeline.cleanInline("  ![](img.png) "))
+        assertEquals("Chapter One", pipeline.cleanInline("Chapter One <!-- rename later -->"), "drop-between applies to titles")
+        assertEquals("Chapter Two", pipeline.cleanInline("Chapter %%draft%% Two"))
     }
 }

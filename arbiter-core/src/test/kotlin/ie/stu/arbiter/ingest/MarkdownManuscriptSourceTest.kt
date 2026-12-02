@@ -134,6 +134,15 @@ class MarkdownManuscriptSourceTest {
     }
 
     @Test
+    fun `comments in a heading never reach the chapter title or id`() {
+        val file = tmp.resolve("c.md").apply { writeText("# Chapter One <!-- rename later -->\n\nA.\n\n# Two %%draft%%\n\nB.\n") }
+        assertEquals(
+            listOf(ChapterRef("chapter-one", "Chapter One", 1), ChapterRef("two", "Two", 2)),
+            MarkdownManuscriptSource(file).chapters(),
+        )
+    }
+
+    @Test
     fun `configured rules run after the preset`() {
         val file = dir.resolve("manuscript-h1.md")
         val source = MarkdownManuscriptSource(

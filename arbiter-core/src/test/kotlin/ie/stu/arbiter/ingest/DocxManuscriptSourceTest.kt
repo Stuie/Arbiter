@@ -133,6 +133,42 @@ class DocxManuscriptSourceTest {
     }
 
     @Test
+    fun `an empty heading paragraph (a page break) starts no chapter`() {
+        val b = DocxBuilder()
+        b.heading(1, "Chapter One")
+        b.paragraph("First body.")
+        b.raw("<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr><w:r><w:br w:type=\"page\"/></w:r></w:p>")
+        b.heading(1, "Chapter Two")
+        b.paragraph("Second body.")
+        val source = DocxManuscriptSource(b.write(tmp.resolve("breaks.docx")))
+        assertEquals(
+            listOf(ChapterRef("chapter-one", "Chapter One", 1), ChapterRef("chapter-two", "Chapter Two", 2)),
+            source.chapters(),
+        )
+        assertEquals("First body.", source.load("chapter-one").text)
+        assertEquals("Second body.", source.load("chapter-two").text)
+    }
+
+    @Test
+    fun `chapter titles and ids leave out tracked deletions and hidden text`() {
+        val b = DocxBuilder()
+        b.raw(
+            "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>${DocxBuilder.run("Chapter ")}" +
+                "<w:del w:id=\"80\" w:author=\"A\"><w:r><w:delText>One</w:delText></w:r></w:del>" +
+                "<w:ins w:id=\"81\" w:author=\"A\"><w:r><w:t>Two</w:t></w:r></w:ins>" +
+                "<w:r><w:rPr><w:vanish/></w:rPr><w:t>SECRET</w:t></w:r></w:p>",
+        )
+        b.paragraph("Body.")
+        val file = b.write(tmp.resolve("tracked.docx"))
+        assertEquals(listOf(ChapterRef("chapter-two", "Chapter Two", 1)), DocxManuscriptSource(file).chapters())
+        assertEquals(
+            listOf("chapter-two"),
+            DocxManuscriptSource(file, SplitMode.PATTERN, Regex("^Chapter Two$")).chapters().map { it.id },
+            "the split pattern sees the cleaned text",
+        )
+    }
+
+    @Test
     fun `a document without headings is one chapter named after the file`() {
         val file = DocxBuilder().paragraph("Only prose.").write(tmp.resolve("Flat Draft.docx"))
         val source = DocxManuscriptSource(file)
