@@ -10,6 +10,8 @@ import com.charleskorn.kaml.YamlNull
 import com.charleskorn.kaml.YamlScalar
 import com.charleskorn.kaml.YamlTaggedNode
 import ie.stu.arbiter.ContractParseException
+import ie.stu.arbiter.book.BookSyntax
+import ie.stu.arbiter.model.Comparison
 import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractFormat
@@ -139,6 +141,10 @@ object YamlContractParser {
         }
 
         fun category(category: ContractCategory, key: String, line: Int, value: YamlNode) {
+            if (category == ContractCategory.ACROSS) {
+                warn(ComparisonSyntax.ACROSS_IN_CHAPTER, Severity.WARNING, line)
+                return
+            }
             if (isEmpty(value)) {
                 warn("'$key' has no contracts", Severity.INFO, line)
                 return
@@ -161,6 +167,7 @@ object YamlContractParser {
                 is YamlNull -> warn("Empty contract '$path' ignored", Severity.WARNING, node.location.line)
                 is YamlTaggedNode -> extract(unwrap(node), path, category)
                 is YamlMap -> {
+                    if (comparison(node, path, category)) return
                     if (node.entries.isEmpty()) warn("Empty map '$path' ignored", Severity.WARNING, node.location.line)
                     for ((key, value) in node.entries) {
                         extract(value, "$path.${ContractKeys.segment(key.content)}", category)
@@ -173,7 +180,41 @@ object YamlContractParser {
             }
         }
 
-        private fun leaf(node: YamlScalar, path: String, category: ContractCategory) {
+        /**
+         * A contract compared with other chapters (decision 1010): a map with `text` and at least one of `see`, `ask`
+         * and `decide`. Returns false, changing nothing, for any other map (its keys stay path segments).
+         */
+        private fun comparison(node: YamlMap, path: String, category: ContractCategory): Boolean {
+            val keys = node.entries.keys.associateBy { it.content.trim().lowercase() }
+            val text = keys["text"] ?: return false
+            if (keys.keys.none { ComparisonSyntax.isKey(it) }) return false
+            fun value(key: String): String? {
+                val keyNode = keys[key] ?: return null
+                return when (val v = unwrap(node.get<YamlNode>(keyNode.content)!!)) {
+                    is YamlScalar -> v.content.trim()
+                    is YamlList -> BookSyntax.joinList(v.items.mapNotNull { (unwrap(it) as? YamlScalar)?.content })
+                    else -> null
+                }?.takeIf { it.isNotEmpty() }
+            }
+            for ((key, keyNode) in keys) {
+                if (key != "text" && !ComparisonSyntax.isKey(key)) {
+                    warn("Unknown option '${keyNode.content}' of '$path' ignored; options are text, see, ask and decide", Severity.WARNING, keyNode.location.line)
+                }
+            }
+            val see = value("see")
+            val ask = value("ask")
+            val decide = value("decide")
+            if (see == null && (ask != null || decide != null)) warn(ComparisonSyntax.QUESTIONS_WITHOUT_SEE, Severity.WARNING, text.location.line)
+            val textNode = unwrap(node.get<YamlNode>(text.content)!!)
+            if (textNode !is YamlScalar) {
+                warn("Contract '$path' has no 'text'; ignored", Severity.WARNING, node.location.line)
+                return true
+            }
+            leaf(textNode, path, category, see?.let { ComparisonSyntax.of(it, ask, decide) })
+            return true
+        }
+
+        private fun leaf(node: YamlScalar, path: String, category: ContractCategory, comparison: Comparison? = null) {
             val description = node.content.trim()
             if (description.isEmpty()) {
                 warn("Empty contract '$path' ignored", Severity.WARNING, node.location.line)
@@ -184,6 +225,7 @@ object YamlContractParser {
                 description = description,
                 category = category,
                 origin = ContractOrigin(ContractFormat.YAML, file, node.location.line),
+                comparison = comparison,
             )
         }
     }

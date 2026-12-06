@@ -2,6 +2,7 @@ package ie.stu.arbiter.cli.output
 
 import ie.stu.arbiter.cli.Console
 import ie.stu.arbiter.ingest.ChapterRef
+import ie.stu.arbiter.steps.Step
 import ie.stu.arbiter.verifier.VerificationEvent
 
 /**
@@ -28,6 +29,7 @@ class ProgressPrinter(
     private var total = 0
     private var done = 0
     private var asking = false
+    private val printedStages = HashSet<String>()
 
     /** Prints the line(s) for [event]. */
     fun on(event: VerificationEvent) {
@@ -62,11 +64,38 @@ class ProgressPrinter(
                     console.status(statusLine())
                 }
             }
+            is VerificationEvent.Comparing -> comparing(event)
             is VerificationEvent.Warning -> if (verbose) console.warn(event.message)
             is VerificationEvent.Completed ->
                 if (verbose) console.progress("  Done in ${Words.duration(event.report.stats.durationMs)}: ${Words.summary(event.report.summary)}")
             is VerificationEvent.Failed ->
                 if (verbose) console.error("${event.chapter.displayName} was not checked: ${event.error.message.orEmpty().trim()}")
+        }
+    }
+
+    /**
+     * Comparison steps (decision 1009): on a live terminal, `Comparing: notes 3/14 (The Ferry)` in the status line;
+     * elsewhere one line when a step starts (`Comparing: taking notes in 14 chapters`); with `--verbose`, a line per
+     * call.
+     */
+    private fun comparing(event: VerificationEvent.Comparing) {
+        val what = when (event.step) {
+            Step.NOTES -> "notes" + (if (event.total > 0) " ${event.index}/${event.total}" else "") + (event.noting?.let { " (${it.displayName})" } ?: "")
+            Step.DECIDE -> "deciding" + if (event.total > 0) " ${event.index}/${event.total}" else ""
+            Step.CONFIRM -> "confirming a possible problem"
+        }
+        val where = if (event.across) "Comparing chapters" else "Comparing"
+        val stage = "${event.across}/${event.chapter.id}/${event.step}"
+        when {
+            console.verbose -> console.progress("  $where: $what")
+            console.live -> console.status("$where: $what")
+            printedStages.add(stage) -> console.progress(
+                when (event.step) {
+                    Step.NOTES -> "$where: taking notes in ${Words.count(event.total, "chapter")}"
+                    Step.DECIDE -> "$where: deciding"
+                    Step.CONFIRM -> "$where: confirming possible problems"
+                },
+            )
         }
     }
 

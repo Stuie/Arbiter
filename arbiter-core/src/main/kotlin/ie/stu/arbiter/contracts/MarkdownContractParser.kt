@@ -317,6 +317,13 @@ object MarkdownContractParser {
             }
 
             val named = ContractKeys.category(text)
+            if (named == ContractCategory.ACROSS) {
+                category = null
+                subKeys.clear()
+                warn(ComparisonSyntax.ACROSS_IN_CHAPTER, Severity.WARNING, lineNo)
+                ignoreLevel = level
+                return
+            }
             if (named != null) {
                 category = named
                 categoryLevel = level
@@ -394,6 +401,9 @@ object MarkdownContractParser {
                             BookSyntax.HEADING_FORMS,
                         Severity.WARNING, lineNo,
                     )
+                } else if (category == ContractCategory.ACROSS && parsed !is Placement.Each) {
+                    placementBad = true
+                    warn("Heading '$text' is ignored with its items: ${BookFileReader.ACROSS_SCOPE.replace("'in: 4..24'", "'In 4 to 24'")}", Severity.WARNING, lineNo)
                 }
                 return
             }
@@ -457,8 +467,12 @@ object MarkdownContractParser {
             val index = counters.getOrDefault(listPath, 0)
             counters[listPath] = index + 1
 
-            val (key, value) = splitKey(current.text.toString().trim())
-            val details = current.details.map { it.toString().trim() }.filter { it.isNotEmpty() }
+            val (key, keyed) = splitKey(current.text.toString().trim())
+            val allDetails = current.details.map { it.toString().trim() }.filter { it.isNotEmpty() }
+            // Comparisons (decision 1010): `ask:` and `decide:` sub-items, and a trailing `(see …)`.
+            val questions = allDetails.mapNotNull { ComparisonSyntax.detail(it) }.toMap()
+            val details = allDetails.filter { ComparisonSyntax.detail(it) == null }
+            val (value, see) = ComparisonSyntax.splitSee(keyed)
             val description = when {
                 details.isEmpty() -> value
                 value.isEmpty() -> details.joinToString("; ")
@@ -469,11 +483,24 @@ object MarkdownContractParser {
                 warn("Empty contract '$path' ignored", Severity.WARNING, current.line)
                 return
             }
+            val comparison = when {
+                see == null && questions.isEmpty() -> null
+                book && category != ContractCategory.ACROSS -> {
+                    warn("'see', 'ask' and 'decide' of '$path' ignored: ${BookFileReader.ACROSS_ONLY}", Severity.WARNING, current.line)
+                    null
+                }
+                !book && see == null -> {
+                    warn(ComparisonSyntax.QUESTIONS_WITHOUT_SEE, Severity.WARNING, current.line)
+                    null
+                }
+                else -> ComparisonSyntax.of(see, questions["ask"], questions["decide"])
+            }
             contracts += Contract(
                 path = ContractPath(path),
                 description = description,
                 category = category,
                 origin = ContractOrigin(ContractFormat.MARKDOWN, file, current.line),
+                comparison = comparison,
             )
             if (book) placements.putIfAbsent(ContractPath(path), current.placement ?: Placement.EVERYWHERE)
         }

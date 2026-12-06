@@ -42,7 +42,9 @@ arbiter-core/                      the library; no console I/O
     contracts/                     YAML and Markdown parsers, contracts directory, folder files, outline cards, merger, linter, BookFileReader
     book/                          book files (decisions 1000–1099): ChapterSelection, BookSyntax, Book model, BookMetrics (counting),
                                    BookPlanner (derived book./continuity. contracts per chapter), BookAggregator (combines shares)
-    model/                         Contract, ContractPath, VerificationResult, Evidence, TextSpan, ChapterVerificationReport
+    steps/                         comparisons in steps (decisions 1009–1011): Requirement/Split, notes/decide/confirm prompts,
+                                   StepRunner, StepCache (.arbiter/cache/steps), Requirements (see and across)
+    model/                         Contract (+ Comparison), ContractPath, VerificationResult, Evidence, TextSpan, ChapterVerificationReport
     text/                          TypographicNormalizer, TolerantQuoteLocator, ApproximateMatcher
     verifier/                      DefaultChapterVerifier, BatchPlanner, PromptBuilder (PROMPT_VERSION), ResponseParser, EvidenceVerifier, VerificationEvent
     llm/                           LlmClient; OllamaClient, OpenAiCompatibleClient, AnthropicClient; LlmClients.create; retries, context sizing, token estimates
@@ -83,7 +85,8 @@ docs/                              USER_GUIDE.md, decisions/, plan/
 
 ### Contract model
 
-- **Categories:** `must_establish`, `must_occur`, `must_achieve`, `must_not`, `state_after`, `outline` (from Neo outline cards) and `canon` (a fact no chapter may contradict; negative polarity like `must_not`, decision 1007). Every leaf string is one contract.
+- **Categories:** `must_establish`, `must_occur`, `must_achieve`, `must_not`, `state_after`, `outline` (from Neo outline cards), `canon` (a fact no chapter may contradict; negative polarity like `must_not`, decision 1007) and `across` (book files only; compared over chapters, decision 1011). Every leaf string is one contract.
+- **Comparisons** (decisions 1009–1011): a chapter contract with `see` and every `across` item are checked by `StepRunner` in steps (notes per chapter, decide from notes, confirm a problem), never in the chapter's batches, never with two chapters in one call. `see` results join their chapter's report; `across` results are in the Book section.
 - **Book files** (`book: true` in a contracts-directory file, decision 1001) hold targets, groups and placed book contracts. They apply to no chapter; `Arbiter.book(final)` returns the `BookReport` shown after the chapters (decision 1000).
 - **Book contracts ride in chapter batches** (decision 1006): `runChapter` adds each chapter's derived `book.`/`continuity.` contracts to its set, then splits them out of the report; `book()` combines them. The model never reads more than one chapter per call.
 - **Paths:** the category key, a segment per map key and `[i]` per list item: `must_occur[1]`, `must_establish.protagonist[0].name`, `outline.sec-…` (decision 0300).

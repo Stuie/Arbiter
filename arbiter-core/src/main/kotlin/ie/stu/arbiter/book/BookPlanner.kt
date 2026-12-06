@@ -16,7 +16,8 @@ import ie.stu.arbiter.verifier.Polarity
  * - With `continuity: state_after` (decision 1008), each chapter's `state_after` items become `continuity.<path>`
  *   canon facts in the next chapter in reading order.
  *
- * Derived paths cannot clash with a chapter's own: no category is called `book` or `continuity`.
+ * Derived paths cannot clash with a chapter's own: no category is called `book` or `continuity`. `across`
+ * comparisons are not planned here: they are checked in steps (decision 1011).
  */
 object BookPlanner {
 
@@ -86,7 +87,8 @@ object BookPlanner {
     /** The plan of [book] over [chapters] (in reading order). */
     fun plan(book: BookContractSet, chapters: List<ChapterRef>): BookPlan {
         val groups = book.groupMap
-        val planned = book.contracts.map { bc ->
+        // Across comparisons are checked in steps (decision 1011), not in each chapter's batches.
+        val planned = book.contracts.filter { it.contract.category != ContractCategory.ACROSS }.map { bc ->
             val selected = bc.placement.selection.resolve(chapters, groups).chapters
             val placement = bc.placement
             if (placement is Placement.FirstIn && selected.isNotEmpty()) {

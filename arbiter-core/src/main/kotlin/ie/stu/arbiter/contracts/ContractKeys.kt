@@ -34,6 +34,7 @@ internal object ContractKeys {
     fun category(name: String): ContractCategory? {
         val squashed = squash(name)
         if (squashed.isEmpty()) return null
+        if (squashed == "acrosschapters") return ContractCategory.ACROSS   // the Markdown heading "Across chapters"
         return ContractCategory.entries.firstOrNull { squash(it.key) == squashed }
     }
 

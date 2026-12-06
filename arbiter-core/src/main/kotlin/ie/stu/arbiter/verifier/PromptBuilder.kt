@@ -182,6 +182,9 @@ object PromptBuilder {
                     "A change the $unit itself shows happening is not a contradiction, and neither is a character who is " +
                     "lying or mistaken. Answer present if the $unit contradicts the fact (quote where), borderline if it " +
                     "arguably does, absent if it does not (including when the $unit never touches on it)."
+            // Across requirements are compared in steps (decision 1011); one reaches a chapter prompt only through the API.
+            ContractCategory.ACROSS ->
+                "This requirement is about several chapters together. Judge only what this $unit contributes to it."
         }
     }
 

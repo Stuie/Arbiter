@@ -153,3 +153,6 @@ What this makes easier or harder; what to revisit.
 | [1006](1006-placement-checked-per-chapter.md) | Book contracts are checked one chapter at a time, then combined | BKC | Proposed |
 | [1007](1007-canon-category.md) | A `canon` category for established facts | BKC | Proposed |
 | [1008](1008-continuity-opt-in.md) | Continuity from `state_after` is opt-in and uses the canon question | BKC | Proposed |
+| [1009](1009-comparisons-in-steps.md) | Comparisons run in steps: split, notes, decide, confirm | BKC | Proposed |
+| [1010](1010-see-references.md) | `see` makes a chapter contract a two-round comparison | BKC | Proposed |
+| [1011](1011-across-category.md) | An `across` category in book files for comparisons over many chapters | BKC | Proposed |

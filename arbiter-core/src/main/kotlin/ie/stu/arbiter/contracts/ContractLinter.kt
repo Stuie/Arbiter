@@ -60,6 +60,15 @@ class ContractLinter(
                     Severity.WARNING,
                 )
             }
+            if (contract.comparison?.see == null && contract.category != ContractCategory.ACROSS) {
+                MENTIONS_CHAPTER.find(text)?.let { m ->
+                    warn(
+                        "mentions ${m.value}, but the model reads only this chapter. To compare with it, add " +
+                            "'(see ${m.groupValues[1]})' to the item (YAML: 'see: ${m.groupValues[1]}')",
+                        Severity.INFO,
+                    )
+                }
+            }
             if (contract.category != ContractCategory.OUTLINE) {
                 val words = countWords(text)
                 if (words < minWords) {
@@ -77,6 +86,9 @@ class ContractLinter(
     }
 
     companion object {
+        /** "chapter 2", "Chapter 12": a reference to another chapter the model will not see (decision 1010). */
+        private val MENTIONS_CHAPTER = Regex("\\bchapter\\s+(\\d{1,3})\\b", RegexOption.IGNORE_CASE)
+
         /** Default minimum word count before a description is flagged as very short. */
         const val DEFAULT_MIN_WORDS: Int = 3
 

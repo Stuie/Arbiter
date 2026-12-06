@@ -130,4 +130,17 @@ class ContractLinterTest {
     fun `counts words with inner apostrophes and hyphens as one`() {
         assertEquals(4, ContractLinter.countWords("Renick’s well-known don't-care attitude"))
     }
+
+    @Test
+    fun `a description that mentions another chapter without see gets a note`() {
+        val mentions = ie.stu.arbiter.model.Contract(
+            ie.stu.arbiter.model.ContractPath("must_occur[0]"), "Ilse keeps the promise she made in chapter 3", ie.stu.arbiter.model.ContractCategory.MUST_OCCUR,
+        )
+        val warnings = lint(mentions)
+        assertEquals(1, warnings.size, warnings.toString())
+        assertEquals(Severity.INFO, warnings.single().severity)
+        assertTrue("add '(see 3)'" in warnings.single().message, warnings.single().message)
+        val compared = mentions.copy(comparison = ie.stu.arbiter.model.Comparison(see = "3"))
+        assertTrue(lint(compared).isEmpty())
+    }
 }

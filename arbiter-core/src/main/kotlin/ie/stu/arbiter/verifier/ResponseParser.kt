@@ -137,7 +137,7 @@ object ResponseParser {
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     /** The JSON value in [reply], tolerating code fences and surrounding prose; null when there is none. */
-    private fun parseJson(reply: String): JsonElement? {
+    internal fun parseJson(reply: String): JsonElement? {
         val trimmed = reply.trim()
         val candidates = buildList {
             add(trimmed)

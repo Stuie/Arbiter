@@ -5,6 +5,7 @@ import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.ContractPath
 import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.steps.Step
 
 /**
  * Progress of one chapter's verification run (plan F19), consumed by the CLI now and a GUI later.
@@ -35,6 +36,25 @@ sealed interface VerificationEvent {
         val result: VerificationResult,
         val index: Int,
         val total: Int,
+    ) : VerificationEvent
+
+    /**
+     * A comparison step that needs the model is starting (decision 1009): the notes on [noting], or a decision or a
+     * confirmation. Steps answered from the cache are not reported.
+     *
+     * @property chapter the chapter whose run this belongs to: the owner of a `see` contract; for the comparisons
+     *   across chapters at the end of a run ([across]), the chapter being noted, else the run's last chapter.
+     * @property index which unit of [step] this is, from 1.
+     * @property total how many units of [step] need the model; 0 when not known in advance (confirmations).
+     * @property noting for [Step.NOTES], the chapter being noted.
+     */
+    data class Comparing(
+        override val chapter: ChapterRef,
+        val step: Step,
+        val index: Int,
+        val total: Int,
+        val noting: ChapterRef? = null,
+        val across: Boolean = false,
     ) : VerificationEvent
 
     /** Something the author should know that is not tied to one result (also copied into the report's warnings). */

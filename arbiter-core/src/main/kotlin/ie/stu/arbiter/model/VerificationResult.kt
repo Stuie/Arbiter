@@ -1,5 +1,6 @@
 package ie.stu.arbiter.model
 
+import ie.stu.arbiter.ingest.ChapterRef
 import kotlinx.serialization.Serializable
 
 /**
@@ -73,12 +74,15 @@ enum class Confidence {
  * @property quote the quote as the model wrote it (not rewritten), at most ~300 characters by prompt rule.
  * @property verified true when the quote was located in the chapter text by a `QuoteLocator`.
  * @property span where the quote was found, in `ManuscriptChapter.text` coordinates; null when not located.
+ * @property chapter the chapter the quote is from, when a comparison quotes another chapter than the result's own
+ *   (decision 1009); [span] is then in that chapter's text. Null for a quote from the result's own chapter.
  */
 @Serializable
 data class Evidence(
     val quote: String,
     val verified: Boolean,
     val span: TextSpan? = null,
+    val chapter: ChapterRef? = null,
 ) {
     init {
         require(verified == (span != null)) {
@@ -88,7 +92,8 @@ data class Evidence(
 
     companion object {
         /** Evidence whose quote was found at [span]. */
-        fun located(quote: String, span: TextSpan): Evidence = Evidence(quote, verified = true, span = span)
+        fun located(quote: String, span: TextSpan, chapter: ChapterRef? = null): Evidence =
+            Evidence(quote, verified = true, span = span, chapter = chapter)
 
         /** Evidence whose quote has not been (or could not be) located in the text. */
         fun unverified(quote: String): Evidence = Evidence(quote, verified = false, span = null)

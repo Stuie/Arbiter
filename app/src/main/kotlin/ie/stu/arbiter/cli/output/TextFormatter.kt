@@ -10,6 +10,7 @@ import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.Confidence
 import ie.stu.arbiter.model.ContractCategory
+import ie.stu.arbiter.model.Evidence
 import ie.stu.arbiter.model.RunStats
 import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.model.VerificationStatus
@@ -130,7 +131,7 @@ class TextFormatter(
         if (showQuotes) {
             for (e in quotes.take(if (verbose) Int.MAX_VALUE else 2)) {
                 val marker = if (e.verified) "" else " (not found in the text)"
-                appendLine("$DETAIL  " + style.dim(quoted(oneLine(e.quote)) + marker))
+                appendLine("$DETAIL  " + style.dim(quoted(oneLine(e.quote)) + marker + from(e)))
             }
         }
     }
@@ -225,7 +226,7 @@ class TextFormatter(
         r.note?.takeIf { it.isNotBlank() && r.status != VerificationStatus.SKIPPED }?.let { appendLine(DETAIL + style.dim(oneLine(it))) }
         for (e in r.evidence) {
             val marker = if (e.verified) "" else " (not found in the text)"
-            appendLine(DETAIL + style.dim(quoted(oneLine(e.quote)) + marker))
+            appendLine(DETAIL + style.dim(quoted(oneLine(e.quote)) + marker + from(e)))
         }
         r.error?.let { appendLine(DETAIL + style.error(oneLine(it))) }
         if (verbose) {
@@ -254,6 +255,9 @@ class TextFormatter(
 
     /** A yellow `!` line under a chapter heading. */
     fun notice(text: String): String = "$INDENT${style.warn("!")} ${text.trim().replace("\n", "\n$DETAIL")}"
+
+    /** ` (in 2. The Ferry)` for a quote a comparison took from another chapter (decision 1009), else empty. */
+    private fun from(e: Evidence): String = e.chapter?.let { "  (in ${Words.numbered(it)})" } ?: ""
 
     /**
      * [quote] in quotation marks, unless it already starts or ends with one (dialogue), which would otherwise

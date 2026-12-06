@@ -33,6 +33,8 @@ value class ContractPath(val value: String) {
  * @property category how the requirement is judged; see [ContractCategory].
  * @property scope which part of the chapter the requirement applies to.
  * @property origin where the contract was declared, for diagnostics and editor links; null when unknown.
+ * @property comparison for a contract checked by comparing chapters in steps (decisions 1009 and 1010), what it
+ *   compares and the questions the author wrote; null for an ordinary contract.
  */
 @Serializable
 data class Contract(
@@ -41,7 +43,22 @@ data class Contract(
     val category: ContractCategory,
     val scope: ContractScope = ContractScope.Chapter,
     val origin: ContractOrigin? = null,
+    val comparison: Comparison? = null,
 )
+
+/**
+ * How a contract is compared across chapters (decisions 1009 and 1010).
+ *
+ * @property see the chapters it refers to, as a chapter selection (`2`, `2, 5`, `"The Ferry"`, a group); their notes
+ *   are taken first and carried into the other chapters' questions. Null for a one-round comparison.
+ * @property ask the question to ask each chapter, replacing the one Arbiter writes; null for the default.
+ * @property decide the question to decide from the notes, replacing the requirement itself; null for the default.
+ */
+@Serializable
+data class Comparison(val see: String? = null, val ask: String? = null, val decide: String? = null) {
+    /** True when nothing is set. */
+    val isEmpty: Boolean get() = see == null && ask == null && decide == null
+}
 
 /**
  * The part of a chapter a contract applies to.
@@ -132,7 +149,13 @@ enum class ContractCategory(val key: String) {
      * Polarity like [MUST_NOT]: `SATISFIED` means nothing contradicts it, `VIOLATED` that something does. A change
      * the chapter itself shows happening is not a contradiction.
      */
-    CANON("canon");
+    CANON("canon"),
+
+    /**
+     * A requirement about several chapters together, checked by comparing notes taken from each (decision 1011):
+     * "Orrin's limp is described the same way throughout". Book files only.
+     */
+    ACROSS("across");
 
     companion object {
         /**

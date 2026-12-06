@@ -17,7 +17,11 @@ import ie.stu.arbiter.contracts.ContractWarning
 import ie.stu.arbiter.contracts.Severity
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractScope
+import ie.stu.arbiter.steps.Requirement
+import ie.stu.arbiter.steps.Requirements
+import ie.stu.arbiter.steps.Split
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
@@ -59,7 +63,7 @@ class ContractsCommand(env: CliEnvironment) : ArbiterCommand("contracts", env) {
             val all = arbiter.chapters()
             when (format) {
                 OutputFormat.JSON -> console.raw(json(entries, lint, book, all))
-                OutputFormat.TEXT -> console.out(text(entries, lint, book.takeIf { chapters.isEmpty() }, all))
+                OutputFormat.TEXT -> console.out(text(entries, lint, book.takeIf { chapters.isEmpty() }, all, book.groupMap))
             }
             val errors = entries.any { it.error != null || it.set?.hasErrors == true } || lint.any { it.severity == Severity.ERROR }
             return if (errors) ExitCodes.INPUT else ExitCodes.OK
@@ -70,7 +74,13 @@ class ContractsCommand(env: CliEnvironment) : ArbiterCommand("contracts", env) {
 
     private fun shown(warnings: List<ContractWarning>) = warnings.filter { it.severity != Severity.INFO || console.verbose }
 
-    private fun text(entries: List<Entry>, lint: List<ContractWarning>, book: BookContractSet?, all: List<ChapterRef>): String = buildString {
+    private fun text(
+        entries: List<Entry>,
+        lint: List<ContractWarning>,
+        book: BookContractSet?,
+        all: List<ChapterRef>,
+        groups: Map<String, ChapterSelection>,
+    ): String = buildString {
         if (entries.isEmpty()) appendLine("No chapters found.")
         entries.forEachIndexed { i, e ->
             if (i > 0) appendLine()
@@ -82,9 +92,23 @@ class ContractsCommand(env: CliEnvironment) : ArbiterCommand("contracts", env) {
             val set = e.set!!
             appendLine("  From: ${set.sources.joinToString(", ").ifEmpty { "(no contract files)" }}")
             val width = (set.contracts.maxOfOrNull { it.path.value.length } ?: 0).coerceAtMost(40)
-            set.contracts.forEach { appendLine("  ${it.path.value.padEnd(width)}  ${describe(it)}") }
+            val pad = " ".repeat(width)
+            set.contracts.forEach { c ->
+                appendLine("  ${c.path.value.padEnd(width)}  ${describe(c)}")
+                if (Requirements.isCompared(c)) {
+                    val built = Requirements.see(c, e.ref, all, groups)
+                    val r = built.requirement
+                    if (r == null) {
+                        appendLine("  $pad  ${built.problem}")
+                    } else {
+                        appendLine("  $pad  compared with ${r.sources.joinToString(", ") { Words.numbered(it) }}")
+                        if (console.verbose) questions(r).forEach { appendLine("  $pad  $it") }
+                    }
+                }
+            }
             appendLine("  ${Words.count(set.contracts.size, "contract")}")
             shown(set.warnings).forEach { appendLine("  ${it.render()}") }
+            set.contracts.flatMap { Requirements.lint(it, e.ref, all, groups) }.forEach { (message, _) -> appendLine("  warning: $message") }
         }
         if (book != null && !book.isEmpty) {
             appendLine()
@@ -119,13 +143,32 @@ class ContractsCommand(env: CliEnvironment) : ArbiterCommand("contracts", env) {
             val width = book.contracts.maxOf { it.contract.path.value.length }.coerceAtMost(40)
             appendLine("  Contracts:")
             for (c in book.contracts) {
+                val pad = " ".repeat(width)
                 appendLine("    ${c.contract.path.value.padEnd(width)}  ${TextFormatter.oneLine(c.contract.description)}")
+                if (c.contract.category == ContractCategory.ACROSS) {
+                    val r = Requirements.across(c, all, groups)
+                    val scope = Requirements.scopeLabel(c.placement)
+                    appendLine("    $pad  " + if (c.placement.selection.isAll) scope else "$scope: ${chapters(c.placement.selection)}")
+                    if (r != null && r.twoRounds) appendLine("    $pad  notes first from ${r.sources.joinToString(", ") { Words.numbered(it) }}")
+                    if (r != null && console.verbose) questions(r).forEach { appendLine("    $pad  $it") }
+                    continue
+                }
                 val where = if (c.placement.selection.isAll) c.placement.describe() else "${c.placement.describe()}: ${chapters(c.placement.selection)}"
-                appendLine("    ${" ".repeat(width)}  $where")
+                appendLine("    $pad  $where")
             }
         }
         if (book.continuity) appendLine("  Continuity: each chapter's state_after carries into the next chapter")
         appendLine("  ${Words.count(book.contracts.size, "contract")}, ${Words.count(book.targets.size, "target")}")
+    }
+
+    /** The questions of a comparison (decision 1009), as `arbiter contracts --verbose` shows them. */
+    private fun questions(r: Requirement): List<String> = buildList {
+        add("asks ${if (r.twoRounds) r.sources.joinToString(", ") { it.displayName } else "each chapter"}: ${Split.firstQuestion(r)}")
+        if (r.twoRounds) {
+            val then = Split.carriedInstruction(r.contract.comparison?.ask ?: r.contract.description)
+            add("then asks ${r.carriedTo.joinToString(", ") { it.displayName }}, with those notes: $then")
+        }
+        add("decides: ${Split.decideQuestion(r)}")
     }
 
     private fun describe(c: Contract): String {

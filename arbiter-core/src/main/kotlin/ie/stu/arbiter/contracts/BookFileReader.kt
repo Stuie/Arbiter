@@ -13,6 +13,7 @@ import ie.stu.arbiter.book.BookTarget
 import ie.stu.arbiter.book.ChapterSelection
 import ie.stu.arbiter.book.Placement
 import ie.stu.arbiter.book.TargetKind
+import ie.stu.arbiter.model.Comparison
 import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractFormat
@@ -83,6 +84,14 @@ internal object BookFileReader {
                 "categories ${ContractKeys.CATEGORY_KEYS.filter { it != ContractCategory.OUTLINE.key }.joinToString(", ")}."
         }
     }
+
+    /** Why `see`, `ask` and `decide` are ignored on a book contract that is not under `across`. */
+    const val ACROSS_ONLY: String =
+        "in a book file, 'see', 'ask' and 'decide' apply only to 'across' comparisons; a placed contract is checked in each chapter on its own"
+
+    /** Why an `across` item with a placement other than `in` is ignored. */
+    const val ACROSS_SCOPE: String =
+        "an 'across' comparison takes only 'in' (the chapters it compares, such as 'in: 4..24'), not a placement"
 
     /** The message for outline contracts in a book file. */
     const val OUTLINE_IN_BOOK: String =
@@ -249,9 +258,20 @@ internal object BookFileReader {
                 return
             }
             val options = LinkedHashMap<String, String>()
+            val compare = LinkedHashMap<String, String>()
             for ((keyNode, value) in map.entries) {
                 val key = keyNode.content.trim().lowercase().replace('-', '_').replace(' ', '_')
                 if (key == "text") continue
+                if (ComparisonSyntax.isKey(key)) {
+                    val v = scalarOrList(value)
+                    when {
+                        category != ContractCategory.ACROSS ->
+                            warn("'$key' of '$path' ignored: ${ACROSS_ONLY}", Severity.WARNING, keyNode.location.line)
+                        v.isNullOrBlank() -> warn("Option '$key' of '$path' is empty; ignored", Severity.WARNING, keyNode.location.line)
+                        else -> compare[key] = v
+                    }
+                    continue
+                }
                 if (key !in BookSyntax.PLACEMENT_KEYS) {
                     val suggestion = ContractKeys.suggest(key, BookSyntax.PLACEMENT_KEYS)
                     warn(
@@ -261,30 +281,46 @@ internal object BookFileReader {
                     )
                     continue
                 }
-                val joined = when (val v = unwrap(value)) {
-                    is YamlScalar -> v.content
-                    is YamlList -> BookSyntax.joinList(v.items.mapNotNull { (unwrap(it) as? YamlScalar)?.content })
-                    else -> null
-                }
+                val joined = scalarOrList(value)
                 if (joined.isNullOrBlank()) {
                     warn("Option '$key' of '$path' is empty; ignored", Severity.WARNING, keyNode.location.line)
                 } else {
                     options[key] = joined
                 }
             }
+            val comparison = ComparisonSyntax.of(compare["see"], compare["ask"], compare["decide"])
             when (val placement = BookSyntax.placementKeys(options)) {
-                is BookSyntax.Parsed.Ok -> leaf(text.content, text.location.line, path, category, placement.value)
+                is BookSyntax.Parsed.Ok -> {
+                    if (category == ContractCategory.ACROSS && placement.value !is Placement.Each) {
+                        warn("Contract '$path' ignored: $ACROSS_SCOPE", Severity.WARNING, map.location.line)
+                    } else {
+                        leaf(text.content, text.location.line, path, category, placement.value, comparison)
+                    }
+                }
                 is BookSyntax.Parsed.Bad -> warn("Contract '$path' ignored: ${placement.message}", Severity.WARNING, map.location.line)
             }
         }
 
-        private fun leaf(content: String, line: Int, path: String, category: ContractCategory, placement: Placement) {
+        private fun scalarOrList(value: YamlNode): String? = when (val v = unwrap(value)) {
+            is YamlScalar -> v.content.trim()
+            is YamlList -> BookSyntax.joinList(v.items.mapNotNull { (unwrap(it) as? YamlScalar)?.content })
+            else -> null
+        }
+
+        private fun leaf(
+            content: String,
+            line: Int,
+            path: String,
+            category: ContractCategory,
+            placement: Placement,
+            comparison: Comparison? = null,
+        ) {
             val description = content.trim()
             if (description.isEmpty()) {
                 warn("Empty contract '$path' ignored", Severity.WARNING, line)
                 return
             }
-            val contract = Contract(ContractPath(path), description, category, origin = origin(line))
+            val contract = Contract(ContractPath(path), description, category, origin = origin(line), comparison = comparison)
             contracts += contract
             placements.putIfAbsent(contract.path, placement)
         }

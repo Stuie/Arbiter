@@ -4,8 +4,8 @@ This guide covers everything Arbiter can do. The [README](../README.md) is the s
 
 - [Getting started](#getting-started)
 - [Setting up a project](#setting-up-a-project): Neo, a folder of chapters, one file, a split manuscript, Word, no setup
-- [Contracts](#contracts): categories, the Markdown checklist, YAML, naming chapters, outline cards
-- [The whole book](#the-whole-book): book files, word and chapter targets, groups, placements, canon, continuity, `--final`
+- [Contracts](#contracts): categories, the Markdown checklist, YAML, comparing with another chapter (`see`), outline cards
+- [The whole book](#the-whole-book): book files, word and chapter targets, groups, placements, canon, continuity, comparisons across chapters, `--final`
 - [Cleaning the text: ingest rules](#cleaning-the-text-ingest-rules)
 - [Checking chapters](#checking-chapters): `verify`, statuses, evidence, the cache, exit codes, JSON
 - [Watching while you write](#watching-while-you-write)
@@ -223,6 +223,7 @@ In both cases the cache goes in `.arbiter/cache/` next to the contracts file.
 | `state_after` | Where things stand when the chapter ends: location, knowledge, mood | it holds at the end |
 | `outline` | A Neo outline card (made by Arbiter, not written in contract files) | the chapter or section does what the card says |
 | `canon` | An established fact of the story: "Ilse's eyes are grey" | nothing in the chapter **contradicts** it |
+| `across` | A requirement about several chapters together (book files only; see [Comparing chapters](#comparing-chapters-across)) | the chapters, compared, meet it |
 
 Each requirement is one *contract* and gets its own verdict. A contract is known by its *path*, which comes from where it sits in the file: `must_occur[0]` is the first item under *must occur*, `must_establish.protagonist[1].trait` is the second item under *Protagonist* in *must establish*, keyed `trait`. Paths appear in reports and in `arbiter contracts`.
 
@@ -328,6 +329,49 @@ The rules:
 - An empty value is skipped with a warning. An empty category (`must_not:` with nothing under it) is fine.
 - A file with a YAML syntax error has no usable contracts and is an error for its chapter.
 
+### Comparing with another chapter: `see`
+
+The model reads one chapter at a time, so a contract that says "as in chapter 2" cannot be checked as written: the model never sees chapter 2. Add `see` to say which chapters it refers to:
+
+```markdown
+## Must occur
+- Ilse keeps the promise she made to her brother (see 3)
+- The lighthouse is white with a red lamp room, as before (see "The Ferry")
+
+## Must not
+- Re-explains how the tide tables work (see 3, 5)
+```
+
+In YAML, write the item as a map with `text` and `see`:
+
+```yaml
+must_occur:
+  - text: Ilse keeps the promise she made to her brother
+    see: 3
+  - text: The lighthouse is white with a red lamp room, as before
+    see: [The Ferry]
+```
+
+`see` takes the same chapter selections as book files: numbers, titles, ids, groups and lists. At most three chapters are compared; more is a warning.
+
+A contract with `see` is checked in steps, after the chapter's other contracts:
+1. The chapters it refers to are read, one at a time, and the model notes what each says about the requirement, quoting the text.
+2. This chapter is read with those notes attached ("The Promise says: Ilse promises Jonah she will clear his debt by midsummer. Note anything in this chapter that keeps or breaks that"). This is how "Ilse counted the coins onto Harrow's desk" counts as the promise kept, though it never mentions a promise.
+3. The model decides from the notes alone, citing the notes it relies on. Every quote is checked against the chapter it came from.
+4. If the decision finds a problem, the model reads the paragraphs around the quotes once more, and may dismiss it (a dream, a lie, a change the story shows).
+
+The result is reported with this chapter. Quotes from another chapter say so: `"…clear his debt by midsummer."  (in 3. The Promise)`. If a referenced chapter has no text yet, the contract is SKIPPED.
+
+To change the questions, add `ask:` (what each chapter is asked) and `decide:` (what is decided from the notes), as sub-items in Markdown or keys in YAML:
+
+```markdown
+- The lighthouse is described as before (see 2)
+  - ask: How is the lighthouse described: its colour, its lamp room, its keeper?
+  - decide: Is the lighthouse described the same way in both chapters?
+```
+
+`arbiter --verbose contracts` shows each comparison's questions. A contract that mentions "chapter 2" without `see` gets a note from `arbiter contracts --verbose`.
+
 ### Outline cards (Neo)
 
 With `contracts.outline_cards: true` (the default), the cards on Neo's outline board are contracts too:
@@ -390,6 +434,11 @@ book: true
 
 ## Continuity
 - state_after
+
+## Across chapters
+- Captain Orrin's limp is described the same way throughout
+### In 4 to 24
+- Ilse keeps the promise she made to her brother (see 3)
 ```
 
 The same in YAML:
@@ -417,6 +466,11 @@ must_not:
 canon:
   - Ilse's eyes are grey
 continuity: state_after
+across:
+  - Captain Orrin's limp is described the same way throughout
+  - text: Ilse keeps the promise she made to her brother
+    in: 4..24
+    see: 3
 ```
 
 A project may have several book files (`book.md`, `canon.md`, ...). They are combined in file-name order; if two use the same contract path, group name or target, the first wins and the other is a warning. A book file applies to no chapter of its own, so a book file with `chapter:` is an error.
@@ -492,6 +546,38 @@ Every canon fact is checked in every chapter it applies to, so 20 facts add 20 q
 ### Continuity
 
 With `continuity: state_after` (Markdown: a `## Continuity` section containing `- state_after`), each chapter's `state_after` contracts are carried into the next chapter in reading order as canon facts: "At the end of The Ferry, ilse location: On the north shore". The next chapter fails if it contradicts one without showing the change. The Book section has one Continuity line; when it fails it lists the chapters and facts.
+
+### Comparing chapters: `across`
+
+An `across` item is a requirement about several chapters together, which no single chapter can pass or fail:
+- consistency: "Captain Orrin's limp is described the same way throughout";
+- an arc: "Ilse goes from refusing help to asking for it";
+- a promise or a setup paid off later: "Ilse keeps the promise she made to her brother (see 3)";
+- a timeline: "The storm lasts three days, and the chapters agree on which day it is".
+
+Under `## Across chapters` (YAML `across:`), a heading such as `### In 4 to 24` or `### In act 2` (YAML `in:`) sets the chapters it compares; with none, it compares every chapter. Placements such as *somewhere in* or *first in* do not apply here. `see`, `ask` and `decide` work as for chapter contracts.
+
+It is checked in the same steps as `see`, after the chapters: each chapter in scope is asked what it says about the requirement, one chapter per call, then the model decides from the notes, and any problem is read again against the passages. With `see`, the chapters it names are noted first and their notes are carried into the others' questions.
+
+The result is in the Book section, with the chapters whose notes it rests on:
+
+```
+  VIOLATED   Captain Orrin's limp is described the same way throughout  (across every chapter)
+             Salt Works has the limp in his right leg; The Ferry in his left.
+             1. The Ferry: 1 note
+               "Captain Orrin limped on his left leg as he took the rope."
+             2. Salt Works: 1 note
+               "Orrin came down the steps, favouring his right leg."
+```
+
+What it costs and what it can miss:
+- Every chapter's questions go in one call per chapter (up to 12), so ten comparisons cost about one extra call per chapter, plus one call per comparison to decide. Notes and decisions are cached: editing chapter 7 asks chapter 7 again, and decides again only when its notes change.
+- The notes hold only what the question asks for. A contradiction nobody asked about (the keeper's name changing, when the question was about the lighthouse's colour) is not found. Name the facts that matter as canon, or ask a sharper question with `ask:`.
+- A requirement not met yet while chapters in scope are unwritten is SKIPPED ("may still happen: 21 to 24 not written yet"). A contradiction between written chapters is still reported.
+- `arbiter verify 4` checks the comparisons that involve chapter 4, using the cached notes of the other chapters, or noting them if they changed.
+- In `arbiter watch`, saving a chapter re-checks the comparisons that involve it, and re-checks a chapter whose `see` refers to it.
+
+Comparisons are new: treat a VIOLATED as a prompt to look at the quoted passages.
 
 ### The Book section
 
@@ -674,6 +760,8 @@ The model must quote the chapter to support each verdict. Arbiter then looks for
 Arbiter remembers every verdict in `.arbiter/cache/` in the project folder. A later run reuses a verdict instead of asking the model again when:
 - the chapter's text is unchanged (for an outline card on a section: that section's text), and the contract, the model and Arbiter's prompt are unchanged; or
 - the text has changed, but the verdict was a satisfied *must establish* or *must occur* and its quotes still appear in the chapter.
+
+Comparisons (`see` and `across`) keep their notes and decisions in `.arbiter/cache/steps/`. A chapter's notes are reused while its text and the question are unchanged, and a decision while its notes quote the same passages.
 
 Reused results are marked `(cached)`. `--no-cache` asks the model about everything again for one run, without saving the new results. To turn the cache off for good, set `cache.enabled: false`. To clear it, delete `.arbiter/cache/`. If the project is in Git, add `.arbiter/` to `.gitignore`: the cache contains quotes from your chapters.
 

@@ -1,10 +1,13 @@
 package ie.stu.arbiter
 
 import ie.stu.arbiter.book.BookAggregator
+import ie.stu.arbiter.book.BookContract
 import ie.stu.arbiter.book.BookContractSet
 import ie.stu.arbiter.book.BookMetrics
+import ie.stu.arbiter.book.BookPart
 import ie.stu.arbiter.book.BookPlanner
 import ie.stu.arbiter.book.BookReport
+import ie.stu.arbiter.book.BookResult
 import ie.stu.arbiter.cache.CacheStore
 import ie.stu.arbiter.cache.JsonDirectoryCacheStore
 import ie.stu.arbiter.contracts.ContractSet
@@ -24,10 +27,19 @@ import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.model.VerificationSummary
 import ie.stu.arbiter.project.LlmConfig
 import ie.stu.arbiter.project.Project
 import ie.stu.arbiter.project.ProjectLoader
+import ie.stu.arbiter.steps.InMemoryStepCache
+import ie.stu.arbiter.steps.JsonStepCache
+import ie.stu.arbiter.steps.Requirement
+import ie.stu.arbiter.steps.Requirements
+import ie.stu.arbiter.steps.StepCache
+import ie.stu.arbiter.steps.StepOutcome
+import ie.stu.arbiter.steps.StepProgress
+import ie.stu.arbiter.steps.StepRunner
 import ie.stu.arbiter.text.TolerantQuoteLocator
 import ie.stu.arbiter.text.TypographicNormalizer
 import ie.stu.arbiter.verifier.ChapterVerifier
@@ -103,6 +115,13 @@ class Arbiter internal constructor(
      * and then path (decision 1006). [book] combines them; chapters not run use the cache.
      */
     private val latestParts = ConcurrentHashMap<String, Map<String, VerificationResult>>()
+
+    /** The latest outcome of each `across` comparison checked through this facade, by requirement key (decision 1011). */
+    private val latestAcross = ConcurrentHashMap<String, StepOutcome>()
+
+    /** Where the comparison steps cache their answers: `<cache>/steps`, or memory without a project cache. */
+    private val stepCache: StepCache =
+        project?.cacheDir?.takeIf { cacheStore != null }?.let { JsonStepCache(it.resolve("steps"), ioDispatcher) } ?: InMemoryStepCache()
 
     /** Where results are cached, or null when caching is off or unknown. */
     val cacheDir: Path? get() = project?.cacheDir
@@ -187,7 +206,8 @@ class Arbiter internal constructor(
         }
         val (progress, counted) = BookMetrics.evaluate(set, counts, final)
         val placed = plan?.let { BookAggregator.combine(it, parts, chapterIds?.toSet()) }.orEmpty()
-        return BookReport(placed + counted, progress, final, warnings, set.sources)
+        val across = acrossResults(set, refs, chapterIds?.toSet(), options)
+        return BookReport(placed + across + counted, progress, final, warnings, set.sources)
     }
 
     /**
@@ -231,11 +251,12 @@ class Arbiter internal constructor(
         if (selected.isEmpty()) return@flow
         backend.verifier() // fail before any event if the client cannot be created
         val notices = if (chapterIds == null) pruneCache(all, options) else mutableListOf()
-        val plan = bookPlan(all)
+        val context = runContext(all)
         for (ref in selected) {
-            val outcome = runChapter(ref, options, allowContractErrors, notices, plan) { emit(it) }
+            val outcome = runChapter(ref, options, allowContractErrors, notices, context) { emit(it) }
             if (outcome is ChapterOutcome.Failed && outcome.event.error.isBackendUnavailable) return@flow
         }
+        compareAcross(context, if (chapterIds == null) null else selected.mapTo(HashSet()) { it.id }, options, selected.last()) { emit(it) }
     }
 
     /**
@@ -331,14 +352,191 @@ class Arbiter internal constructor(
         }
     }
 
-    /** The book plan over [all], or null when the book files place no contract and carry no continuity. */
-    private suspend fun bookPlan(all: List<ChapterRef>): BookPlanner.BookPlan? {
+    /**
+     * What a run needs to know about the whole book: the chapters, the book files (empty when they cannot be read) and
+     * the plan of placed book contracts (null when there is nothing to place).
+     */
+    private class RunContext(val all: List<ChapterRef>, val book: BookContractSet, val plan: BookPlanner.BookPlan?)
+
+    private suspend fun runContext(all: List<ChapterRef>): RunContext {
         val set = try {
             io { contractSource.book() }
         } catch (e: ArbiterException) {
-            return null
+            BookContractSet.EMPTY
         }
-        return planOf(set, all)
+        return RunContext(all, set, planOf(set, all))
+    }
+
+    /** A step runner for [options], reading chapters read-only through the manuscript source. */
+    private fun steps(options: VerifyOptions, progress: suspend (StepProgress) -> Unit = {}): StepRunner = StepRunner(
+        llm = backend.client(),
+        cache = stepCache.takeIf { options.useCache },
+        options = options,
+        load = { ref ->
+            try {
+                io { manuscript.load(ref.id) }
+            } catch (e: ArbiterException) {
+                null
+            }
+        },
+        progress = progress,
+    )
+
+    /** The `across` comparisons of [context], those involving [involving] when given (a subset run). */
+    private fun acrossRequirements(context: RunContext, involving: Set<String>?): List<Requirement> =
+        context.book.contracts
+            .filter { it.contract.category == ContractCategory.ACROSS }
+            .mapNotNull { Requirements.across(it, context.all, context.book.groupMap) }
+            .filter { r -> involving == null || r.scope.any { it.id in involving } }
+
+    /**
+     * Runs the `across` comparisons involving [involving] (every one when null) after a run's chapters, emitting
+     * progress as `Comparing` events on [anchor] (decision 1011). Their outcomes are kept for [book]. A backend that
+     * becomes unavailable makes them ERROR results, with a warning.
+     */
+    private suspend fun compareAcross(
+        context: RunContext,
+        involving: Set<String>?,
+        options: VerifyOptions,
+        anchor: ChapterRef,
+        emit: suspend (VerificationEvent) -> Unit,
+    ) {
+        val requirements = acrossRequirements(context, involving)
+        if (requirements.isEmpty()) return
+        val runner = steps(options) { p ->
+            emit(VerificationEvent.Comparing(p.chapter ?: anchor, p.step, p.index, p.total, noting = p.chapter, across = true))
+        }
+        val outcomes = try {
+            runner.run(requirements)
+        } catch (e: ArbiterException) {
+            if (!e.isBackendUnavailable) throw e
+            val message = e.message?.trim() ?: "The model became unavailable."
+            emit(VerificationEvent.Warning(anchor, "The comparisons across chapters were not finished: $message"))
+            requirements.associate { it.key to StepOutcome(it, VerificationResult.error(it.contract, message)) }
+        }
+        latestAcross.putAll(outcomes)
+    }
+
+    /**
+     * The Book section's `across` results: each from its latest run through this facade, else from the cache for the
+     * chapters' current text, else SKIPPED "not checked in this run". With [involving], only those involving it.
+     */
+    private suspend fun acrossResults(set: BookContractSet, refs: List<ChapterRef>, involving: Set<String>?, options: VerifyOptions): List<BookResult> {
+        val across = set.contracts.filter { it.contract.category == ContractCategory.ACROSS }
+        if (across.isEmpty()) return emptyList()
+        val built = across.map { it to Requirements.across(it, refs, set.groupMap) }
+            .filter { (_, r) -> if (r == null) involving == null else involving == null || r.scope.any { it.id in involving } }
+        val latest = built.mapNotNull { (_, r) -> r?.let { latestAcross[it.key]?.takeIf { o -> o.requirement == it } } }.associateBy { it.requirement.key }
+        val toPeek = built.mapNotNull { it.second }.filter { it.key !in latest }
+        val peeked = if (toPeek.isEmpty() || !options.useCache) {
+            emptyMap()
+        } else {
+            try {
+                steps(options).peek(toPeek)
+            } catch (e: ArbiterException) {
+                emptyMap()
+            }
+        }
+        return built.map { (bc, r) ->
+            val outcome = r?.let { latest[it.key] ?: peeked[it.key] }
+            when {
+                r == null -> acrossResult(bc, VerificationStatus.SKIPPED, "selects no chapter, so it is not checked")
+                outcome == null -> acrossResult(bc, VerificationStatus.SKIPPED, BookAggregator.NOT_CHECKED)
+                else -> acrossResult(bc, outcome)
+            }
+        }
+    }
+
+    private fun acrossResult(bc: BookContract, status: VerificationStatus, note: String) = BookResult(
+        path = bc.contract.path.value,
+        description = bc.contract.description,
+        status = status,
+        note = note,
+        placement = Requirements.scopeLabel(bc.placement),
+        origin = bc.contract.origin,
+        category = ContractCategory.ACROSS,
+    )
+
+    /** An `across` result from its [outcome]: the parts are the chapters whose notes the decision cites, with quotes. */
+    private fun acrossResult(bc: BookContract, outcome: StepOutcome): BookResult {
+        val result = outcome.result
+        val parts = outcome.requirement.scope.mapNotNull { c ->
+            val cited = outcome.cited[c.id]
+            when {
+                outcome.unwritten.any { it.id == c.id } -> BookPart(c, VerificationStatus.SKIPPED, BookAggregator.NOT_WRITTEN)
+                cited != null -> BookPart(
+                    c,
+                    result.status,
+                    if (cited.size == 1) "1 note" else "${cited.size} notes",
+                    result.copy(evidence = result.evidence.filter { it.chapter?.id == c.id }.map { it.copy(chapter = null) }),
+                )
+                else -> null
+            }
+        }
+        val note = when {
+            result.status != VerificationStatus.SATISFIED -> result.note ?: result.error
+            else -> {
+                val cited = outcome.cited.values.sumOf { it.size }
+                val from = "from ${outcome.cited.size} chapter${if (outcome.cited.size == 1) "" else "s"}"
+                (if (cited == 0) "nothing contradicts it" else "$cited note${if (cited == 1) "" else "s"} $from") +
+                    if (result.confidence == ie.stu.arbiter.model.Confidence.LOW) "; low confidence" else ""
+            }
+        }
+        return acrossResult(bc, result.status, note.orEmpty()).copy(parts = parts)
+    }
+
+    /**
+     * The `see` contracts of [chapter] compared in steps (decision 1010), in [compared] order, emitting progress as
+     * `Comparing` events. Returns the results and, when the backend became unavailable, the error.
+     */
+    private suspend fun compareChapter(
+        chapter: ManuscriptChapter,
+        compared: List<Contract>,
+        context: RunContext,
+        options: VerifyOptions,
+        emit: suspend (VerificationEvent) -> Unit,
+    ): Pair<List<VerificationResult>, ArbiterException?> {
+        if (chapter.text.isBlank()) return compared.map { VerificationResult.skipped(it) } to null
+        val results = HashMap<String, VerificationResult>()
+        val requirements = ArrayList<Requirement>()
+        for (contract in compared) {
+            val built = Requirements.see(contract, chapter.ref, context.all, context.book.groupMap)
+            built.warnings.forEach { emit(VerificationEvent.Warning(chapter.ref, it)) }
+            val requirement = built.requirement
+            if (requirement == null) results[contract.path.value] = VerificationResult.error(contract, built.problem ?: "Not compared.")
+            else requirements += requirement
+        }
+        var failure: ArbiterException? = null
+        if (requirements.isNotEmpty()) {
+            val runner = steps(options) { p -> emit(VerificationEvent.Comparing(chapter.ref, p.step, p.index, p.total, noting = p.chapter)) }
+            try {
+                val outcomes = runner.run(requirements)
+                requirements.forEach { r -> outcomes[r.key]?.let { results[r.contract.path.value] = it.result } }
+            } catch (e: ArbiterException) {
+                if (!e.isBackendUnavailable) throw e
+                failure = e
+            }
+        }
+        val message = failure?.message?.trim() ?: "Not compared."
+        return compared.map { results[it.path.value] ?: VerificationResult.error(it, message) } to failure
+    }
+
+    /** The chapters whose `see` contracts refer to one of [changed], among [all] (for watch, decision 1010). */
+    private suspend fun seeDependents(all: List<ChapterRef>, changed: Set<String>, context: RunContext): Set<String> {
+        val out = HashSet<String>()
+        for (ref in all) {
+            if (ref.id in changed) continue
+            val contracts = try {
+                io { contractSource.contractsFor(manuscript.load(ref.id)) }.contracts
+            } catch (e: ArbiterException) {
+                continue
+            }
+            val refers = contracts.filter { Requirements.isCompared(it) }.any { c ->
+                Requirements.see(c, ref, all, context.book.groupMap).requirement?.sources.orEmpty().any { it.id in changed }
+            }
+            if (refers) out += ref.id
+        }
+        return out
     }
 
     private fun planOf(set: BookContractSet, all: List<ChapterRef>): BookPlanner.BookPlan? =
@@ -417,7 +615,7 @@ class Arbiter internal constructor(
         options: VerifyOptions,
         allowContractErrors: Boolean,
         notices: MutableList<String>,
-        plan: BookPlanner.BookPlan?,
+        context: RunContext,
         emit: suspend (VerificationEvent) -> Unit,
     ): ChapterOutcome? = lockFor(ref.id).withLock {
         suspend fun fail(chapter: ChapterRef, error: ArbiterException): ChapterOutcome {
@@ -440,17 +638,32 @@ class Arbiter internal constructor(
 
         var outcome: ChapterOutcome? = null
         // The chapter's book contracts ride in its own batches (decision 1006); their results are split off below.
-        val derived = derivedFor(plan, chapter.ref)
+        val derived = derivedFor(context.plan, chapter.ref)
+        // Contracts with `see` are compared in steps after the chapter's own batches (decision 1010).
+        val compared = contracts.contracts.filter { Requirements.isCompared(it) }
         val quiet = contracts.copy(
-            contracts = contracts.contracts + derived,
+            contracts = contracts.contracts.filter { !Requirements.isCompared(it) } + derived,
             warnings = contracts.warnings.filter { it.severity != Severity.INFO },
         )
         val hasDerived = derived.isNotEmpty()
         if (hasDerived) latestParts.remove(chapter.ref.id)
         backend.verifier().verify(chapter, quiet, options).collect { raw ->
             val event = when (raw) {
-                is VerificationEvent.Started -> raw.copy(bookContracts = derived.size)
-                is VerificationEvent.Completed -> raw.copy(report = ownPart(raw.report, hasDerived))
+                is VerificationEvent.Started -> raw.copy(contractCount = raw.contractCount + compared.size, bookContracts = derived.size)
+                is VerificationEvent.ContractVerified -> raw.copy(total = raw.total + compared.size)
+                is VerificationEvent.Completed -> {
+                    val own = ownPart(raw.report, hasDerived)
+                    if (compared.isEmpty()) {
+                        raw.copy(report = own)
+                    } else {
+                        val (results, failure) = compareChapter(chapter, compared, context, options, emit)
+                        val total = own.results.size + results.size
+                        results.forEachIndexed { i, r -> emit(VerificationEvent.ContractVerified(chapter.ref, r, own.results.size + i + 1, total)) }
+                        val all = own.results + results
+                        val report = own.copy(results = all, summary = VerificationSummary.fromResults(all))
+                        if (failure != null) VerificationEvent.Failed(chapter.ref, failure, report) else raw.copy(report = report)
+                    }
+                }
                 is VerificationEvent.Failed -> raw.copy(partialReport = raw.partialReport?.let { ownPart(it, hasDerived) })
                 else -> raw
             }
@@ -500,18 +713,21 @@ class Arbiter internal constructor(
         }
         val ids = chapters.mapTo(HashSet()) { it.id }
         state.latest.keys.retainAll(ids)
-        val toVerify = affected.select(chapters).filter { state.selection == null || it.id in state.selection }
+        val context = runContext(chapters)
+        val affectedIds = affected.select(chapters).mapTo(HashSet()) { it.id }
+        // A chapter whose `see` contracts refer to a changed chapter is checked again too (decision 1010).
+        val dependents = if (affectedIds.size < chapters.size) seeDependents(chapters, affectedIds, context) else emptySet()
+        val toVerify = chapters.filter { (it.id in affectedIds || it.id in dependents) && (state.selection == null || it.id in state.selection) }
         if (toVerify.isEmpty()) return
 
         val run = ++state.runs
         emit(WatchEvent.RunStarted(run, toVerify, changes?.paths.orEmpty(), changes?.requiresRescan ?: true))
-        val plan = bookPlan(chapters)
         val reports = mutableListOf<ChapterVerificationReport>()
         val failures = mutableListOf<VerificationEvent.Failed>()
         val statusChanges = mutableListOf<StatusChange>()
         var skipped = emptyList<ChapterRef>()
         for ((index, ref) in toVerify.withIndex()) {
-            when (val outcome = runChapter(ref, options, false, state.notices, plan) { emit(WatchEvent.Verification(run, it)) }) {
+            when (val outcome = runChapter(ref, options, false, state.notices, context) { emit(WatchEvent.Verification(run, it)) }) {
                 is ChapterOutcome.Completed -> {
                     val report = outcome.report
                     reports += report
@@ -526,6 +742,13 @@ class Arbiter internal constructor(
                     }
                 }
                 null -> Unit
+            }
+        }
+        if (skipped.isEmpty()) {
+            try {
+                compareAcross(context, toVerify.mapTo(HashSet()) { it.id }, options, toVerify.last()) { emit(WatchEvent.Verification(run, it)) }
+            } catch (e: ArbiterException) {
+                emit(WatchEvent.Problem(e))
             }
         }
         val book = try {

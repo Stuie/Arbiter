@@ -25,6 +25,7 @@ class BatchPlannerTest {
             ContractCategory.MUST_ACHIEVE to ReasoningEffort.MEDIUM,
             ContractCategory.MUST_NOT to ReasoningEffort.MEDIUM,
             ContractCategory.CANON to ReasoningEffort.MEDIUM,
+            ContractCategory.ACROSS to ReasoningEffort.MEDIUM,
         )
         assertEquals(expected, ContractCategory.entries.associateWith { ReasoningTiers.tierOf(it) })
     }
