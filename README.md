@@ -117,6 +117,20 @@ state_after:
 
 `chapter:` names the chapter by number, id or title. Check what Arbiter understood with `arbiter contracts`. The [user guide](docs/USER_GUIDE.md#contracts) has the full rules.
 
+Requirements for the whole book, such as its length or a word you overuse, go in a book file marked `book: true` (`arbiter init` writes a commented-out `contracts/book.md`):
+
+```markdown
+---
+book: true
+---
+## Targets
+- words: 80,000 to 95,000
+- chapter words: at most 6,000
+- "suddenly": at most 10
+```
+
+Arbiter counts these itself. Going over a maximum fails the run; a minimum not yet reached is shown as progress until `arbiter verify --final`. See [The whole book](docs/USER_GUIDE.md#the-whole-book).
+
 ## Reading the report
 
 ```

@@ -125,7 +125,14 @@ enum class ContractCategory(val key: String) {
     STATE_AFTER("state_after"),
 
     /** An author's terse outline/card note for a chapter or section: "does the text accomplish this?" */
-    OUTLINE("outline");
+    OUTLINE("outline"),
+
+    /**
+     * An established fact of the story (a story bible entry) that the chapter must not contradict (decision 1007).
+     * Polarity like [MUST_NOT]: `SATISFIED` means nothing contradicts it, `VIOLATED` that something does. A change
+     * the chapter itself shows happening is not a contradiction.
+     */
+    CANON("canon");
 
     companion object {
         /**

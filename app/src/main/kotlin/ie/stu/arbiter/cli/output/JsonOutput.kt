@@ -1,6 +1,13 @@
 package ie.stu.arbiter.cli.output
 
 import ie.stu.arbiter.ArbiterException
+import ie.stu.arbiter.book.BookPart
+import ie.stu.arbiter.book.BookProgress
+import ie.stu.arbiter.book.BookReport
+import ie.stu.arbiter.book.BookResult
+import ie.stu.arbiter.book.CountRange
+import ie.stu.arbiter.model.ContractOrigin
+import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.contracts.ContractWarning
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.isBackendUnavailable
@@ -30,8 +37,12 @@ import kotlinx.serialization.json.putJsonObject
  *   "stats":   { "cacheHits", "cacheMisses", "llmCalls", "promptTokens", "outputTokens", "durationMs" },
  *   "reports": [ ChapterVerificationReport + "complete" + "placeholders" ],
  *   "failures": [ { "chapter", "error", "errorType", "backendUnavailable" } ],
- *   "lint": [ { "severity", "message", "file", "line" } ] }
+ *   "lint": [ { "severity", "message", "file", "line" } ],
+ *   "book": null | { "final", "sources", "summary", "progress", "results": [ … ], "warnings" } }
  * ```
+ *
+ * `book` (decision 1000) is null when the project has no book files and the run is not `--final`. The top-level
+ * `summary` counts chapter results only; the book has its own.
  *
  * Each report is the core `ChapterVerificationReport` (results with every evidence quote, its `verified` flag and
  * its character `span`, the cached flag, timings, warnings and `RunStats`) plus two keys: `complete` (false for
@@ -63,7 +74,69 @@ object JsonOutput {
         putJsonArray("reports") { run.outcomes.forEach { o -> o.report?.let { add(report(it, o.complete, o.placeholders)) } } }
         putJsonArray("failures") { run.failures.forEach { add(failure(it.chapter, it.error!!)) } }
         putJsonArray("lint") { run.lint.forEach { add(warning(it)) } }
+        put("book", run.book?.let(::book) ?: JsonNull)
     }
+
+    /** The book section. */
+    fun book(report: BookReport): JsonObject = buildJsonObject {
+        put("final", report.final)
+        put("sources", strings(report.sources))
+        putJsonObject("summary") {
+            val s = report.summary
+            put("total", s.total)
+            put("satisfied", s.satisfied)
+            put("partial", s.partial)
+            put("notFound", s.notFound)
+            put("violated", s.violated)
+            put("errors", s.errors)
+            put("skipped", s.skipped)
+        }
+        put("progress", progress(report.progress))
+        putJsonArray("results") { report.results.forEach { add(bookResult(it)) } }
+        put("warnings", strings(report.warnings))
+    }
+
+    /** The draft's progress. */
+    fun progress(p: BookProgress): JsonObject = buildJsonObject {
+        put("words", p.words)
+        put("wordsTarget", range(p.wordsTarget))
+        put("chapters", p.chapters)
+        put("chaptersTarget", range(p.chaptersTarget))
+        put("prologues", p.prologues)
+        put("epilogues", p.epilogues)
+        put("others", p.others)
+        put("placeholders", p.placeholders)
+        putJsonArray("unwritten") { p.unwritten.forEach { add(chapter(it)) } }
+        putJsonArray("short") { p.short.forEach { add(chapter(it)) } }
+        put("chapterWordsTarget", range(p.chapterWordsTarget))
+    }
+
+    /** One book result with its parts. */
+    fun bookResult(r: BookResult): JsonObject = buildJsonObject {
+        put("path", r.path)
+        put("description", r.description)
+        put("status", r.status.name)
+        put("note", r.note)
+        put("placement", r.placement)
+        put("origin", origin(r.origin))
+        putJsonArray("parts") { r.parts.forEach { add(part(it)) } }
+    }
+
+    private fun part(p: BookPart): JsonObject = buildJsonObject {
+        put("chapter", chapter(p.chapter))
+        put("status", p.status.name)
+        put("note", p.note)
+        put("result", p.result?.let { pretty.encodeToJsonElement(VerificationResult.serializer(), it) } ?: JsonNull)
+    }
+
+    private fun range(r: CountRange?): JsonElement = r?.let {
+        buildJsonObject {
+            put("min", it.min)
+            put("max", it.max)
+        }
+    } ?: JsonNull
+
+    private fun origin(o: ContractOrigin?): JsonElement = o?.let { pretty.encodeToJsonElement(ContractOrigin.serializer(), it) } ?: JsonNull
 
     /**
      * The document for a `verify` run that stopped before checking anything (a project or chapter problem, exit 2;
@@ -99,6 +172,7 @@ object JsonOutput {
                 )
             }
             putJsonArray("lint") { lint.forEach { add(warning(it)) } }
+            put("book", JsonNull)
         },
     )
 

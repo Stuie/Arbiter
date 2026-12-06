@@ -59,6 +59,13 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
             "not satisfied). Default: verify.fail_on, else problems",
     ).choice(failOnChoices())
 
+    private val final: Boolean by option(
+        "--final",
+        help = "Check the draft as finished: the book file's minimums (words, chapters) become requirements, " +
+            "placeholders and unwritten chapters fail the run, and so do contracts skipped because their chapter " +
+            "has no text",
+    ).flag()
+
     private val allowContractErrors: Boolean by option(
         "--allow-contract-errors",
         help = "Check chapters even when their contract files have errors (the readable contracts are checked)",
@@ -131,6 +138,8 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
                 failOn = threshold,
                 countLintErrors = !allowContractErrors,
                 project = project.description,
+                book = arbiter.book(final),
+                final = final,
             )
             when (report.format) {
                 OutputFormat.JSON -> console.raw(JsonOutput.verifyRun(outcome))

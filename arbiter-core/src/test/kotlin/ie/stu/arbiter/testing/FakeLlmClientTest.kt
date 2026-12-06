@@ -80,6 +80,6 @@ class FakeLlmClientTest {
         assertEquals(ie.stu.arbiter.model.ContractCategory.MUST_NOT, TestContracts.contract("must_not[0]").category)
         assertEquals(ie.stu.arbiter.model.ContractCategory.STATE_AFTER, TestContracts.contract("state_after.renick.location").category)
         assertEquals(ie.stu.arbiter.model.ContractCategory.MUST_OCCUR, TestContracts.contract("beat").category)
-        assertEquals(6, TestContracts.oneOfEach().contracts.size)
+        assertEquals(ie.stu.arbiter.model.ContractCategory.entries.size, TestContracts.oneOfEach().contracts.size)
     }
 }

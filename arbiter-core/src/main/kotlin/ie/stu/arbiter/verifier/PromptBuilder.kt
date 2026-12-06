@@ -142,7 +142,13 @@ object PromptBuilder {
                 append(" scope=\"section\" section=\"").append(attr(sectionId)).append('"')
             }
             append(" answers=\"").append(Verdict.forPolarity(polarity).joinToString(" | ") { it.wire }).append("\">\n")
-            append(if (polarity == Polarity.NEGATIVE) "Constraint: " else "Requirement: ")
+            append(
+                when {
+                    contract.category == ContractCategory.CANON -> "Fact: "
+                    polarity == Polarity.NEGATIVE -> "Constraint: "
+                    else -> "Requirement: "
+                }
+            )
             append(text(contract.description)).append('\n')
             if (sectionId != null) {
                 append("Scope: judge only the text inside <section id=\"").append(attr(sectionId)).append("\">.\n")
@@ -171,6 +177,11 @@ object PromptBuilder {
             ContractCategory.OUTLINE ->
                 "This is a terse note from the author's outline for the $unit. Does the $unit accomplish what the note " +
                     "intends? Judge the intent, not the exact wording; the note may be shorthand. Quote the $unit, never the note."
+            ContractCategory.CANON ->
+                "This is an established fact of the story. Does the $unit state or show something that contradicts it? " +
+                    "A change the $unit itself shows happening is not a contradiction, and neither is a character who is " +
+                    "lying or mistaken. Answer present if the $unit contradicts the fact (quote where), borderline if it " +
+                    "arguably does, absent if it does not (including when the $unit never touches on it)."
         }
     }
 

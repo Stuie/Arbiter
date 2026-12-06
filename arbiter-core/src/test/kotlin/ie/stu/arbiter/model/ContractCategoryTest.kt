@@ -58,7 +58,7 @@ class ContractCategoryTest {
     @Test
     fun `all category enum values are distinct`() {
         val categories = ContractCategory.entries
-        assertEquals(6, categories.size)
+        assertEquals(7, categories.size)
         assertEquals(categories.toSet().size, categories.size)
         assertEquals(categories.size, categories.map { it.key }.toSet().size)
     }

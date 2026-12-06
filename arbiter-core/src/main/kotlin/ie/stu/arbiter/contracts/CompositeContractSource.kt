@@ -1,5 +1,6 @@
 package ie.stu.arbiter.contracts
 
+import ie.stu.arbiter.book.BookContractSet
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.ingest.WatchTarget
@@ -32,6 +33,9 @@ class CompositeContractSource(
     override fun watchTargets(): List<WatchTarget> = sources.flatMap { it.watchTargets() }
 
     override fun lint(chapters: List<ChapterRef>): List<ContractWarning> = sources.flatMap { it.lint(chapters) }
+
+    /** The first part's book files that has any (only the contracts directory has book files). */
+    override fun book(): BookContractSet = sources.map { it.book() }.firstOrNull { !it.isEmpty } ?: BookContractSet.EMPTY
 
     override fun affectedChapters(changedFile: Path, chapters: List<ChapterRef>): Set<String>? {
         val ids = LinkedHashSet<String>()

@@ -4,6 +4,8 @@ import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.option
 import com.github.ajalt.clikt.parameters.types.choice
 import ie.stu.arbiter.ArbiterException
+import ie.stu.arbiter.book.CountRange
+import ie.stu.arbiter.book.TargetKind
 import ie.stu.arbiter.cli.ArbiterCommand
 import ie.stu.arbiter.cli.CliEnvironment
 import ie.stu.arbiter.cli.ExitCodes
@@ -13,6 +15,7 @@ import ie.stu.arbiter.cli.output.Words
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -49,9 +52,10 @@ class ChaptersCommand(env: CliEnvironment) : ArbiterCommand("chapters", env) {
                     Row(ref, null, e.message.orEmpty().trim())
                 }
             }
+            val wordsTarget = arbiter.bookContracts().target(TargetKind.WORDS)?.range
             when (format) {
-                OutputFormat.JSON -> console.raw(json(arbiter.manuscript.description, rows))
-                OutputFormat.TEXT -> console.out(text(rows))
+                OutputFormat.JSON -> console.raw(json(arbiter.manuscript.description, rows, wordsTarget))
+                OutputFormat.TEXT -> console.out(text(rows, wordsTarget))
             }
             rows.filter { it.error != null }.forEach { console.error("${Words.chapter(it.ref)} cannot be read: ${it.error}") }
             if (rows.isEmpty()) console.note("Check source.path in arbiter.yaml (and source.book for Neo, source.split for single files).")
@@ -61,7 +65,7 @@ class ChaptersCommand(env: CliEnvironment) : ArbiterCommand("chapters", env) {
         }
     }
 
-    private fun text(rows: List<Row>): String {
+    private fun text(rows: List<Row>, wordsTarget: CountRange?): String {
         if (rows.isEmpty()) return "No chapters found."
         val header = listOf("#", "Id", "Title", "Kind", "Words", "Placeholders")
         val cells = rows.map { r ->
@@ -85,15 +89,26 @@ class ChaptersCommand(env: CliEnvironment) : ArbiterCommand("chapters", env) {
             val words = rows.sumOf { it.chapter?.wordCount ?: 0 }
             val placeholders = rows.sumOf { it.chapter?.placeholderCount ?: 0 }
             append("${Words.count(rows.size, "chapter")}, ${Words.number(words)} words")
+            if (wordsTarget != null) append(" (target ${wordsTarget.compact()})")
             if (placeholders > 0) append(", ${Words.count(placeholders, "placeholder")}")
             appendLine()
         }
     }
 
-    private fun json(source: String, rows: List<Row>): String = JsonOutput.pretty.encodeToString(
+    private fun json(source: String, rows: List<Row>, wordsTarget: CountRange?): String = JsonOutput.pretty.encodeToString(
         JsonElement.serializer(),
         buildJsonObject {
             put("source", source)
+            put("words", rows.sumOf { it.chapter?.wordCount ?: 0 })
+            put(
+                "wordsTarget",
+                wordsTarget?.let {
+                    buildJsonObject {
+                        put("min", it.min)
+                        put("max", it.max)
+                    }
+                } ?: JsonNull,
+            )
             putJsonArray("chapters") {
                 rows.forEach { r ->
                     add(

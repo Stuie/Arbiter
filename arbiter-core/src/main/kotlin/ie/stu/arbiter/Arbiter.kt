@@ -1,5 +1,8 @@
 package ie.stu.arbiter
 
+import ie.stu.arbiter.book.BookContractSet
+import ie.stu.arbiter.book.BookMetrics
+import ie.stu.arbiter.book.BookReport
 import ie.stu.arbiter.cache.CacheStore
 import ie.stu.arbiter.cache.JsonDirectoryCacheStore
 import ie.stu.arbiter.contracts.ContractSet
@@ -122,6 +125,39 @@ class Arbiter internal constructor(
      * each [contracts] set; an unreadable file may be reported in both.
      */
     suspend fun lint(): List<ContractWarning> = io { contractSource.lint(manuscript.chapters()) }
+
+    /**
+     * What the book files in the contracts directory declare (decision 1001): book contracts with their placements,
+     * targets and groups; empty when there are none. Their problems are in [lint].
+     */
+    suspend fun bookContracts(): BookContractSet = io { contractSource.book() }
+
+    /**
+     * The book section (decisions 1000 and 1004): the draft's progress and the results of the book files' targets,
+     * counted over every chapter as it is now. No model is asked. Null when there are no book files and [final] is
+     * false.
+     *
+     * With [final] (`verify --final`), minimums are requirements and the finishing checks (no placeholders left,
+     * every chapter written) are results. A chapter that cannot be read is left out of the counts, with a warning.
+     *
+     * @throws ArbiterException when the chapter list cannot be read.
+     */
+    suspend fun book(final: Boolean = false): BookReport? = io {
+        val set = contractSource.book()
+        if (set.isEmpty && !final) return@io null
+        val phrases = BookMetrics.phrases(set)
+        val warnings = ArrayList<String>()
+        val counts = manuscript.chapters().mapNotNull { ref ->
+            try {
+                BookMetrics.count(manuscript.load(ref.id), phrases)
+            } catch (e: ArbiterException) {
+                warnings += "${ref.order}. ${ref.displayName} could not be read, so it is not counted: ${e.message.orEmpty().trim()}"
+                null
+            }
+        }
+        val (progress, results) = BookMetrics.evaluate(set, counts, final)
+        BookReport(results, progress, final, warnings, set.sources)
+    }
 
     /**
      * Verifies an already loaded [chapter] against [contracts] exactly as given (no filtering).

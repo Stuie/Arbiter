@@ -107,6 +107,14 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
             Files.writeString(stub, if (contractsFormat == "md") markdownStub(ref) else yamlStub(ref), StandardOpenOption.CREATE_NEW)
             written++
         }
+        val bookName = if (contractsFormat == "md") "book.md" else "book.yaml"
+        val bookFile = contractsDir.resolve(bookName)
+        if (Files.exists(bookFile)) {
+            kept += bookName
+        } else if (chapters.isNotEmpty()) {
+            Files.writeString(bookFile, if (contractsFormat == "md") markdownBook() else yamlBook(), StandardOpenOption.CREATE_NEW)
+            written++
+        }
 
         console.out(
             buildString {
@@ -116,7 +124,7 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
                 appendLine("Contract files: $written new in $contractsDir" + if (kept.isNotEmpty()) " (kept ${kept.size} that already existed)" else "")
                 appendLine()
                 appendLine("Next steps:")
-                appendLine("  1. Write each chapter's requirements in its contract file.")
+                appendLine("  1. Write each chapter's requirements in its contract file, and the whole book's in $bookName.")
                 appendLine("  2. Run 'arbiter contracts' to see what Arbiter read from them.")
                 appendLine("  3. Run 'arbiter doctor' to check the setup and the model.")
                 appendLine("  4. Run 'arbiter verify' (or 'arbiter watch' while you write).")
@@ -181,6 +189,71 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
         |## Must not
         |
         |## State after
+        |""".trimMargin()
+
+    /** A book file whose examples are all commented out, so it declares nothing until the author edits it. */
+    private fun markdownBook(): String = """
+        |---
+        |book: true
+        |---
+        |# The whole book
+        |
+        |<!-- Requirements for the whole book. Uncomment what you need and make it yours; see docs/USER_GUIDE.md,
+        |     "Book contracts". Numbers are positions in reading order (as 'arbiter chapters' lists them); titles
+        |     in quotes stay right when chapters move.
+        |
+        |## Targets
+        |- words: 80,000 to 95,000
+        |- chapters: 20 to 24
+        |- chapter words: at most 6,000
+        |- "suddenly": at most 10
+        |
+        |## Groups
+        |- act 1: 1 to 8
+        |- act 2: 9 to 18
+        |
+        |## Must occur
+        |### In 2 and 4
+        |- Ilse mentions her brother's debt
+        |### Somewhere in act 2
+        |- Ilse learns who forged the manifest
+        |### First in "The Reckoning"
+        |- The forger is named
+        |
+        |## Must not
+        |- A character uses a mobile phone
+        |
+        |## Canon
+        |- Ilse's eyes are grey
+        |-->
+        |""".trimMargin()
+
+    /** The YAML form of [markdownBook]. */
+    private fun yamlBook(): String = """
+        |# Requirements for the whole book. Uncomment what you need and make it yours; see docs/USER_GUIDE.md,
+        |# "Book contracts". Numbers are positions in reading order (as 'arbiter chapters' lists them); titles
+        |# stay right when chapters move.
+        |book: true
+        |# targets:
+        |#   words: 80000..95000
+        |#   chapters: 20..24
+        |#   chapter_words: ..6000
+        |#   phrases:
+        |#     suddenly: ..10
+        |# groups:
+        |#   act1: 1..8
+        |#   act2: 9..18
+        |# must_occur:
+        |#   - text: Ilse mentions her brother's debt
+        |#     in: [2, 4]
+        |#   - text: Ilse learns who forged the manifest
+        |#     somewhere_in: act2
+        |#   - text: The forger is named
+        |#     first_in: The Reckoning
+        |# must_not:
+        |#   - A character uses a mobile phone
+        |# canon:
+        |#   - Ilse's eyes are grey
         |""".trimMargin()
 
     private fun yamlStub(ref: ChapterRef): String = """

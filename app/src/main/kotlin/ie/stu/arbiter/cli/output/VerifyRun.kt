@@ -1,12 +1,14 @@
 package ie.stu.arbiter.cli.output
 
 import ie.stu.arbiter.ArbiterException
+import ie.stu.arbiter.book.BookReport
 import ie.stu.arbiter.cli.ExitCodes
 import ie.stu.arbiter.contracts.ContractWarning
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.model.VerificationSummary
 import ie.stu.arbiter.project.FailOn
 import ie.stu.arbiter.verifier.VerificationEvent
@@ -41,6 +43,9 @@ data class ChapterOutcome(
  * @property failOn the threshold for exit code 1.
  * @property countLintErrors whether lint ERRORs make the exit code 2 (false with `--allow-contract-errors`).
  * @property project a description of the project.
+ * @property book the book section (decision 1000), or null when there are no book files and the run is not final.
+ * @property final `--final` (decision 1005): skipped contracts count as not found for [failOn], and the book's
+ *   minimums and finishing checks are requirements.
  */
 data class VerifyRun(
     val outcomes: List<ChapterOutcome>,
@@ -48,6 +53,8 @@ data class VerifyRun(
     val failOn: FailOn = FailOn.PROBLEMS,
     val countLintErrors: Boolean = true,
     val project: String? = null,
+    val book: BookReport? = null,
+    val final: Boolean = false,
 ) {
     /** Every result of every (possibly partial) report. */
     val results: List<VerificationResult> get() = outcomes.flatMap { it.report?.results.orEmpty() }
@@ -58,9 +65,14 @@ data class VerifyRun(
     /** Chapters that did not complete. */
     val failures: List<ChapterOutcome> get() = outcomes.filter { it.error != null }
 
+    /** True when a result with [status] reaches [failOn]; with [final], SKIPPED counts as NOT_FOUND. */
+    fun triggers(status: VerificationStatus): Boolean =
+        failOn.isTriggeredBy(if (final && status == VerificationStatus.SKIPPED) VerificationStatus.NOT_FOUND else status)
+
     /**
      * The exit code: 3 when the backend became unavailable, 2 when a chapter could not be verified (unreadable
-     * chapter, contract errors) or a contract file has errors, 1 when a result reaches [failOn], else 0.
+     * chapter, contract errors) or a contract file has errors, 1 when a chapter or book result reaches [failOn]
+     * (see [triggers]), else 0.
      */
     val exitCode: Int
         get() {
@@ -69,7 +81,8 @@ data class VerifyRun(
                 errors.any { it.isBackendUnavailable } -> ExitCodes.BACKEND
                 errors.isNotEmpty() -> ExitCodes.INPUT
                 countLintErrors && lint.any { it.severity == ie.stu.arbiter.contracts.Severity.ERROR } -> ExitCodes.INPUT
-                results.any { failOn.isTriggeredBy(it.status) } -> ExitCodes.PROBLEMS
+                results.any { triggers(it.status) } -> ExitCodes.PROBLEMS
+                book?.results.orEmpty().any { triggers(it.status) } -> ExitCodes.PROBLEMS
                 else -> ExitCodes.OK
             }
         }

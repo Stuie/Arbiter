@@ -6,7 +6,7 @@ import ie.stu.arbiter.model.ContractCategory
 /** Reasoning effort by contract category (plan F16/F17, decision 0004). */
 object ReasoningTiers {
 
-    /** LOW for must_establish, must_occur, state_after and outline; MEDIUM for must_achieve and must_not. */
+    /** LOW for must_establish, must_occur, state_after and outline; MEDIUM for must_achieve, must_not and canon. */
     fun tierOf(category: ContractCategory): ReasoningEffort = when (category) {
         ContractCategory.MUST_ESTABLISH,
         ContractCategory.MUST_OCCUR,
@@ -14,7 +14,8 @@ object ReasoningTiers {
         ContractCategory.OUTLINE -> ReasoningEffort.LOW
 
         ContractCategory.MUST_ACHIEVE,
-        ContractCategory.MUST_NOT -> ReasoningEffort.MEDIUM
+        ContractCategory.MUST_NOT,
+        ContractCategory.CANON -> ReasoningEffort.MEDIUM
     }
 
     /**

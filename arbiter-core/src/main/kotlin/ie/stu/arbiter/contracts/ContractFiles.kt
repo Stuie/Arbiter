@@ -24,6 +24,7 @@ object ContractFiles {
     private val LINE_BREAK = Regex("\r\n|\r|\n")
     private val SNIFF = Regex("^chapter[ \\t]*:[ \\t]*(.*?)[ \\t]*$", RegexOption.IGNORE_CASE)
     private val TRAILING_COMMENT = Regex("\\s+#.*$")
+    private val BOOK_SNIFF = Regex("^book[ \\t]*:[ \\t]*[\"']?(true|yes|on)[\"']?[ \\t]*(#.*)?$", RegexOption.IGNORE_CASE)
 
     /** The format of [file], by extension: `.md` is [ContractFormat.MARKDOWN], anything else YAML. */
     fun formatOf(file: Path): ContractFormat =
@@ -65,8 +66,8 @@ object ContractFiles {
                 .decode(ByteBuffer.wrap(bytes))
                 .toString()
         } catch (e: CharacterCodingException) {
-            val guess = sniffChapter(String(bytes, StandardCharsets.ISO_8859_1), markdown)
-            return failure("Contracts file is not valid UTF-8 text; save it as UTF-8", display, guess)
+            val latin = String(bytes, StandardCharsets.ISO_8859_1)
+            return failure("Contracts file is not valid UTF-8 text; save it as UTF-8", display, sniffChapter(latin, markdown), sniffBook(latin, markdown))
         }
         return if (markdown) MarkdownContractParser.read(text, display) else YamlContractParser.read(text, display)
     }
@@ -96,6 +97,22 @@ object ContractFiles {
     }
 
     /**
+     * True when a file that could not be parsed looks like a book file: a `book: true` line (inside the front matter
+     * for Markdown), so its error is reported once instead of in every chapter.
+     */
+    internal fun sniffBook(text: String, markdown: Boolean): Boolean {
+        val lines = text.removePrefix("﻿").split(LINE_BREAK)
+        val range = if (markdown) {
+            if (lines.firstOrNull()?.trimEnd() != "---") return false
+            val end = (1 until lines.size).firstOrNull { lines[it].trimEnd() == "---" || lines[it].trimEnd() == "..." }
+            1 until (end ?: lines.size)
+        } else {
+            lines.indices
+        }
+        return range.any { BOOK_SNIFF.matches(lines[it].trim()) }
+    }
+
+    /**
      * How a project file is shown in origins, warnings and sources: relative to [projectDir] with `/` separators
      * when it lies inside it (`contracts/ch01.md`), otherwise the absolute path (decision 0303).
      */
@@ -120,8 +137,8 @@ object ContractFiles {
         throw e.cause ?: IOException(e.message, e)
     }
 
-    private fun failure(message: String, display: String, chapter: ChapterDeclaration? = null) =
-        ContractFileContent.failure(ContractWarning(message, Severity.ERROR, display), chapter)
+    private fun failure(message: String, display: String, chapter: ChapterDeclaration? = null, book: Boolean = false) =
+        ContractFileContent.failure(ContractWarning(message, Severity.ERROR, display), chapter, book)
 
     private fun extensionOf(file: Path): String =
         file.fileName?.toString()?.substringAfterLast('.', "")?.lowercase() ?: ""

@@ -1,5 +1,6 @@
 package ie.stu.arbiter.contracts
 
+import ie.stu.arbiter.book.BookContractSet
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.ingest.WatchTarget
@@ -109,4 +110,10 @@ interface ContractSource {
      */
     fun affectedChapters(changedFile: Path, chapters: List<ChapterRef>): Set<String>? =
         if (watchTargets().any { it.matches(changedFile) }) null else emptySet()
+
+    /**
+     * The book contracts, targets and groups from book files (`book: true`, decision 1001), merged in file-name
+     * order; [BookContractSet.EMPTY] when there are none. Problems in book files are reported by [lint].
+     */
+    fun book(): BookContractSet = BookContractSet.EMPTY
 }

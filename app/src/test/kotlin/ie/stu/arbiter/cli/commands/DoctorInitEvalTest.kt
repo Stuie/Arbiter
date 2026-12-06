@@ -91,7 +91,7 @@ class DoctorInitEvalTest {
             assertContains(yaml, "path: \"novel.md\"")
             assertContains(yaml, "model: \"gpt-oss:20b\"")
             val stubs = dir.resolve("contracts").listDirectoryEntries().map { it.name }.sorted()
-            assertEquals(listOf("01-the-tavern.md", "02-the-letter.md"), stubs)
+            assertEquals(listOf("01-the-tavern.md", "02-the-letter.md", "book.md"), stubs)
             assertContains(dir.resolve("contracts/01-the-tavern.md").readText(), "chapter: \"the-tavern\"")
 
             val contracts = cli(dir).run("contracts")
@@ -176,7 +176,7 @@ class DoctorInitEvalTest {
             assertContains(yaml, "type: neo")
             assertContains(yaml, "book: \"book-mi3k9q2a-7xk2p\"")
             assertContains(yaml, "outline_cards: true")
-            assertEquals(listOf("01-down-the-rabbit-hole.md"), project.resolve("contracts").listDirectoryEntries().map { it.name })
+            assertEquals(listOf("01-down-the-rabbit-hole.md", "book.md"), project.resolve("contracts").listDirectoryEntries().map { it.name }.sorted())
             assertEquals(0, cli(project).run("chapters").statusCode)
         }
     }

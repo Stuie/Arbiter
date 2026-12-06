@@ -7,6 +7,7 @@ import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractPath
 import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.model.VerificationStatus
+import ie.stu.arbiter.verifier.Polarity
 
 /**
  * What happened to one case in an eval run, before scoring.
@@ -249,9 +250,12 @@ internal object EvalScoring {
         return EvidenceStats(quotes, verified, rate(verified, quotes), needing.size, withVerified, rate(withVerified, needing.size))
     }
 
-    /** True for verdicts that should cite the text: positive findings, except an absent `must_not` anti-pattern. */
+    /**
+     * True for verdicts that should cite the text: positive findings, except an absent `must_not` anti-pattern or
+     * an uncontradicted `canon` fact.
+     */
     fun needsEvidence(result: VerificationResult): Boolean = when (result.status) {
-        VerificationStatus.SATISFIED -> result.contract.category != ContractCategory.MUST_NOT
+        VerificationStatus.SATISFIED -> Polarity.of(result.contract.category) != Polarity.NEGATIVE
         VerificationStatus.PARTIAL, VerificationStatus.VIOLATED -> true
         VerificationStatus.NOT_FOUND, VerificationStatus.ERROR, VerificationStatus.SKIPPED -> false
     }

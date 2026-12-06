@@ -180,11 +180,12 @@ class EvidenceVerifier(private val locator: QuoteLocator) {
                 listOf("id", "quotes", "quote", "verdict", "confidence", "note", "results", "high", "medium", "low")).toSet()
 
         /**
-         * True when a verdict must be backed by a verified quote: SATISFIED, PARTIAL and VIOLATED, except a
-         * MUST_NOT SATISFIED (the forbidden thing is absent, so there is nothing to quote).
+         * True when a verdict must be backed by a verified quote: SATISFIED, PARTIAL and VIOLATED, except SATISFIED
+         * for a negative category (MUST_NOT, CANON: the forbidden thing or the contradiction is absent, so there is
+         * nothing to quote).
          */
         fun needsQuote(category: ContractCategory, status: VerificationStatus): Boolean = when (status) {
-            VerificationStatus.SATISFIED -> category != ContractCategory.MUST_NOT
+            VerificationStatus.SATISFIED -> Polarity.of(category) != Polarity.NEGATIVE
             VerificationStatus.PARTIAL, VerificationStatus.VIOLATED -> true
             VerificationStatus.NOT_FOUND, VerificationStatus.ERROR, VerificationStatus.SKIPPED -> false
         }

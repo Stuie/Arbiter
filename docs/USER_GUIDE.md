@@ -5,6 +5,7 @@ This guide covers everything Arbiter can do. The [README](../README.md) is the s
 - [Getting started](#getting-started)
 - [Setting up a project](#setting-up-a-project): Neo, a folder of chapters, one file, a split manuscript, Word, no setup
 - [Contracts](#contracts): categories, the Markdown checklist, YAML, naming chapters, outline cards
+- [The whole book](#the-whole-book): book files, word and chapter targets, groups, placements, `--final`
 - [Cleaning the text: ingest rules](#cleaning-the-text-ingest-rules)
 - [Checking chapters](#checking-chapters): `verify`, statuses, evidence, the cache, exit codes, JSON
 - [Watching while you write](#watching-while-you-write)
@@ -221,8 +222,11 @@ In both cases the cache goes in `.arbiter/cache/` next to the contracts file.
 | `must_not` | Something to avoid: an exposition dump, a contradiction | it is **absent** |
 | `state_after` | Where things stand when the chapter ends: location, knowledge, mood | it holds at the end |
 | `outline` | A Neo outline card (made by Arbiter, not written in contract files) | the chapter or section does what the card says |
+| `canon` | An established fact of the story: "Ilse's eyes are grey" | nothing in the chapter **contradicts** it |
 
 Each requirement is one *contract* and gets its own verdict. A contract is known by its *path*, which comes from where it sits in the file: `must_occur[0]` is the first item under *must occur*, `must_establish.protagonist[1].trait` is the second item under *Protagonist* in *must establish*, keyed `trait`. Paths appear in reports and in `arbiter contracts`.
+
+A `canon` fact is checked like a `must_not`, the other way round: the chapter passes unless it contradicts the fact, so a chapter that never mentions Ilse's eyes passes. A change the chapter shows happening, or a character who lies or is mistaken, is not a contradiction. Canon facts usually belong in the book file (see [The whole book](#the-whole-book)), so they apply to every chapter.
 
 Write contracts as plain statements a reader could check: "Mara finds the forged letter", not "the letter thing". Write `must_not` contracts as the thing to avoid: "No exposition dump about the war", or simply "Exposition dump about the war". Arbiter warns about a `must_not` that reads like a goal ("Keep the pace up"), because it would be checked the wrong way round.
 
@@ -347,6 +351,141 @@ Chapter: Down the Rabbit-Hole [id: ch-mi3k9w1b-q4zt]
 ```
 
 Add `--verbose` (before the command: `arbiter --verbose contracts`) to see informational notes too, such as contracts of fewer than 3 or more than 60 words, and empty categories in YAML files.
+
+---
+
+## The whole book
+
+Some requirements are about the book rather than one chapter: its length, a word you overuse, a fact that must never be contradicted, a beat that must land somewhere in act 2. They go in a **book file**: a contract file in `contracts/` marked `book: true` instead of naming a chapter. `arbiter init` writes one, `contracts/book.md`, with every example commented out.
+
+```markdown
+---
+book: true
+---
+# The whole book
+
+## Targets
+- words: 80,000 to 95,000
+- chapters: 20 to 24
+- chapter words: at most 6,000
+- "suddenly": at most 10
+
+## Groups
+- act 1: 1 to 8
+- act 2: 9 to 18
+
+## Must occur
+### In 2 and 4
+- Ilse mentions her brother's debt
+### Somewhere in act 2
+- Ilse learns who forged the manifest
+### First in "The Reckoning"
+- The forger is named
+
+## Must not
+- A character uses a mobile phone
+
+## Canon
+- Ilse's eyes are grey
+```
+
+The same in YAML:
+
+```yaml
+book: true
+targets:
+  words: 80000..95000
+  chapters: 20..24
+  chapter_words: ..6000
+  phrases:
+    suddenly: ..10
+groups:
+  act1: 1..8
+  act2: 9..18
+must_occur:
+  - text: Ilse mentions her brother's debt
+    in: [2, 4]
+  - text: Ilse learns who forged the manifest
+    somewhere_in: act2
+  - text: The forger is named
+    first_in: The Reckoning
+must_not:
+  - A character uses a mobile phone
+canon:
+  - Ilse's eyes are grey
+```
+
+A project may have several book files (`book.md`, `canon.md`, ...). They are combined in file-name order; if two use the same contract path, group name or target, the first wins and the other is a warning. A book file applies to no chapter of its own, so a book file with `chapter:` is an error.
+
+### Targets
+
+Arbiter counts these itself; the model is never asked.
+
+| Target | Counts |
+|---|---|
+| `words` | words in the whole book |
+| `chapters` | chapters of kind *chapter*; a prologue, epilogue or interlude is listed beside them, not counted |
+| `chapter words` (`chapter_words`) | words in each chapter |
+| `"a phrase"` (YAML: under `phrases:`) | uses of the word or phrase in the whole book: whole words only, ignoring case, curly quotes and dashes, so `it's` also finds `It’s` |
+
+A count is written `80,000 to 95,000`, `80k-95k`, `80000..95000`, `at most 6,000`, `..6000`, `up to 10`, `at least 2,000`, `2000..`, `4 or more`, or a single number for exactly that many.
+
+**Maximums are limits, minimums are targets.** While you draft:
+- going over a maximum fails the run, like any failed contract;
+- being under a minimum does not; it is shown as progress (`41,200 of 80,000–95,000 words (52%)`).
+
+`arbiter verify --final` checks the book as finished:
+- minimums become requirements;
+- two finishing checks are added: no placeholders left, and every chapter written;
+- contracts that were skipped because their chapter has no text count as not found.
+
+`--final` works without a book file too, for the finishing checks alone.
+
+### Groups and choosing chapters
+
+Wherever a book file names chapters (a group, a placement), it can use:
+- **numbers**: positions in reading order, as `arbiter chapters` lists them, so a prologue is 1 if it comes first: `3`, `2 and 4`, `2, 4, 7`;
+- **titles** or **ids**: `The Reckoning`, or `"Salt and Iron"` in quotes when a title contains *and* or a comma;
+- **ranges**: `10 to 14`, `10..14`, `10-14`, `"The Ferry" to "The Wreck"`, and open ones: `10..`, `..5`, `before 18`, `after "The Wreck"`;
+- `prologue`, `epilogue`, `all`;
+- **groups**, by name, which may include other groups.
+
+Numbers move when you insert or reorder chapters; titles don't. When a number lands on a chapter titled "Chapter N" with a different N, `arbiter contracts --verbose` notes it. A name that matches nothing is a warning with a "did you mean".
+
+### Placements
+
+A placement says where a book contract applies. In Markdown it is a `###` heading under the category; in YAML, a key beside `text`. Without one, a contract applies to every chapter.
+
+| Markdown heading | YAML | Passes when |
+|---|---|---|
+| (none), `Everywhere`, `In every chapter` | (none) | every chapter passes |
+| `In 2 and 4`, `Only in act 2`, `Before 18`, `After "The Wreck"` | `in: [2, 4]`, `before: 18`, `after: The Wreck` | every chapter named passes |
+| `Somewhere in 10 to 14`, `Somewhere` | `somewhere_in: 10..14` | at least one of them does |
+| `First in "The Reckoning"` | `first_in: The Reckoning` | it happens there, and in no earlier chapter |
+| `In at least 4 chapters`, `In at least 2 of act 2` | `at_least: 4` (with `in:`) | at least that many do |
+| `In at most 1 chapter` | `at_most: 1` (with `in:`) | it happens, but in no more than that many |
+| `Every 3 chapters in act 2` | `every: 3` (with `in:`) | no 3 chapters in a row go without it |
+
+A `###` heading under a category that is not one of these is a warning, and the items under it are ignored.
+
+> **For now** `arbiter verify` checks the book's targets and the finishing checks. Contracts and canon facts in a book file are read, and `arbiter contracts` lists each with the chapters it selects, but they are not checked yet. A `canon` fact in a chapter's own contract file is checked with that chapter.
+
+### The Book section
+
+When the project has a book file, or with `--final`, the report ends with a Book section:
+
+```
+Book   1 passed, 1 failed
+  Progress: 849 of 120,000–125,000 words (0%); 1 of 61 chapters
+  VIOLATED   "single": at most 3
+             used 4 times, 1 too many
+             1. Chapter 1: 4 times
+  PASS       Chapter words: at most 1,000  (1 written chapter, longest 849 words)
+
+Total: 11 passed, 3 failed (14 contracts in 1 chapter). Book: 1 passed, 1 failed
+```
+
+A failed book result fails the run like a failed chapter contract (exit status 1, subject to `--fail-on`). `arbiter chapters` shows the total against the words target, and `arbiter contracts` lists the book file after the chapters.
 
 ---
 
@@ -514,7 +653,7 @@ For scripts and automation:
 | Status | Meaning |
 |---|---|
 | 0 | No result reached the `--fail-on` threshold. |
-| 1 | At least one result did: the prose needs work. |
+| 1 | At least one result did, in a chapter or in the Book section: the prose needs work. |
 | 2 | A problem with the command line, `arbiter.yaml`, the manuscript or the contract files. |
 | 3 | The model cannot be used: the backend is unreachable, the API key is missing or rejected, or the model is not installed. |
 
@@ -523,7 +662,7 @@ For scripts and automation:
 - `violated`: violated or error only;
 - `never`: results never make the status 1.
 
-Set a project default with `verify.fail_on` in `arbiter.yaml`. When the model becomes unavailable part-way, the chapters already checked are still printed, marked `STOPPED`, and the status is 3.
+With `--final`, contracts skipped because their chapter has no text count as not found. Set a project default with `verify.fail_on` in `arbiter.yaml`. When the model becomes unavailable part-way, the chapters already checked are still printed, marked `STOPPED`, and the status is 3.
 
 ### JSON
 
@@ -539,7 +678,8 @@ The document has:
 - `stats`: cache hits and misses, model calls, tokens, time;
 - `reports`: one per chapter, with every result's status, confidence, evidence quotes (each with `verified` and, when found, its `span` in the chapter text), note, `fromCache` and timing. Each report also has `complete` and, for Neo, `placeholders`;
 - `failures`: the chapters that could not be checked, and why;
-- `lint`: problems in the contract files.
+- `lint`: problems in the contract files;
+- `book`: `null` without a book file or `--final`; otherwise `final`, `sources`, its own `summary`, `progress` (words, chapters by kind, placeholders, unwritten and short chapters, and the targets) and `results` (each with `path`, `description`, `status`, `note` and per-chapter `parts`). The top-level `summary` counts chapter results only.
 
 ---
 
@@ -793,12 +933,12 @@ Options before the command name apply to every command:
 
 | Command | What it does |
 |---|---|
-| `verify [CHAPTER...]` | Check chapters and print the report. `--draft FILE --contracts FILE` checks one chapter with no project. Options: `--format text\|json`, `--problems-only`, `--timings`, `--fail-on never\|violated\|problems`, `--no-cache`, `--strategy batched\|single`, `--allow-contract-errors`, and the model options. |
+| `verify [CHAPTER...]` | Check chapters and print the report. `--draft FILE --contracts FILE` checks one chapter with no project. Options: `--format text\|json`, `--problems-only`, `--timings`, `--fail-on never\|violated\|problems`, `--final`, `--no-cache`, `--strategy batched\|single`, `--allow-contract-errors`, and the model options. |
 | `watch [CHAPTER...]` | Check, then re-check on every save. `--debounce MS`, `--poll`, and the options of `verify`, except `--fail-on`, `--draft`, `--contracts` and `--allow-contract-errors`. |
-| `chapters` | List the chapters: number, id, title, kind, words and placeholders. `--format json`. |
+| `chapters` | List the chapters: number, id, title, kind, words and placeholders, and the total against the book's words target. `--format json`. |
 | `show CHAPTER` | Print the chapter's text exactly as the model sees it. `--notes` lists the notes taken out. `--normalized` shows the form used to match quotes. |
-| `contracts [CHAPTER...]` | List the contracts of each chapter and any problems in the contract files. `--format json`. |
-| `init` | Create `arbiter.yaml` and contract files. `--neo LIBRARY [--book TITLE]`, `--folder DIR` or `--file MANUSCRIPT`; `--contracts-format md\|yaml`; and the model options. |
+| `contracts [CHAPTER...]` | List the contracts of each chapter, the book file's targets, groups and contracts (with the chapters each selects), and any problems in the contract files. `--format json`. |
+| `init` | Create `arbiter.yaml`, contract files and a commented-out book file. `--neo LIBRARY [--book TITLE]`, `--folder DIR` or `--file MANUSCRIPT`; `--contracts-format md\|yaml`; and the model options. |
 | `doctor` | Check the setup. `--format json`, and the model options. Exit status 3 when the model cannot be used, 2 for other problems. |
 | `eval [CASE...]` | Score a model on the evaluation corpus. `--corpus DIR`, `--repeat N`, `--output DIR`, `--show-passing`, `--format`, `--strategy`, and the model options. |
 

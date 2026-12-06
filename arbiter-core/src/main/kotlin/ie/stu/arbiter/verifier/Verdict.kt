@@ -12,13 +12,13 @@ enum class Polarity {
     /** "Is this requirement met?" (every category except MUST_NOT). */
     POSITIVE,
 
-    /** "Is this thing the chapter must avoid present?" (MUST_NOT). */
+    /** "Is this thing the chapter must avoid present?" (MUST_NOT; CANON asks whether a contradiction is present). */
     NEGATIVE;
 
     companion object {
         /** The polarity of [category]. */
         fun of(category: ContractCategory): Polarity =
-            if (category == ContractCategory.MUST_NOT) NEGATIVE else POSITIVE
+            if (category == ContractCategory.MUST_NOT || category == ContractCategory.CANON) NEGATIVE else POSITIVE
     }
 }
 

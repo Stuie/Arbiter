@@ -1,5 +1,9 @@
 package ie.stu.arbiter.cli.output
 
+import ie.stu.arbiter.book.BookProgress
+import ie.stu.arbiter.book.BookReport
+import ie.stu.arbiter.book.BookResult
+import ie.stu.arbiter.book.CountRange
 import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.Confidence
@@ -25,7 +29,19 @@ import ie.stu.arbiter.model.VerificationSummary
  * - under a problem, the model's note, its evidence (marked when the quote is not in the text) and any error;
  * - chapter warnings and the placeholder reminder as yellow `!` lines.
  *
- * Chapters without contracts are listed on one line at the end, then a total when there is more than one chapter.
+ * Chapters without contracts are listed on one line at the end. Then comes the book section when the project has
+ * book files or the run is `--final` (decision 1000):
+ *
+ * ```
+ * Book   2 passed, 1 failed
+ *   Progress: 41,200 of 80,000–95,000 words (52%); 14 of 20–24 chapters plus a prologue; 3 placeholders
+ *   VIOLATED   Chapter words: at most 6,000
+ *              1 chapter over 6,000
+ *              3. Salt Works: 7,450 words
+ *   PASS       "suddenly": at most 10  (used 7 times)
+ * ```
+ *
+ * and a total when there is more than one chapter or a book section.
  *
  * @param style colours; plain by default.
  * @param verbose also show evidence for passing contracts, contract paths and files, chapter ids and sources,
@@ -54,9 +70,79 @@ class TextFormatter(
             if (shown.isNotEmpty()) appendLine()
             appendLine(style.dim("No contracts yet: " + empty.joinToString(", ") { Words.numbered(it.chapter) }))
         }
-        if (run.outcomes.size > 1 || run.failures.isNotEmpty()) {
+        run.book?.let {
+            appendLine()
+            append(book(it))
+        }
+        if (run.outcomes.size > 1 || run.failures.isNotEmpty() || run.book?.results?.isNotEmpty() == true) {
             appendLine()
             appendLine(total(run))
+        }
+    }
+
+    /** The book section: a heading with its tally, the draft's progress, warnings, then one line per result. */
+    fun book(report: BookReport): String = buildString {
+        val tally = if (report.results.isEmpty()) "" else "   " + Words.tally(report.summary, style)
+        appendLine(style.bold("Book") + tally)
+        progress(report.progress, report.final)?.let { appendLine(INDENT + style.dim("Progress: ") + it) }
+        report.warnings.forEach { appendLine(notice(it)) }
+        report.results
+            .filter { !problemsOnly || it.status.isProblem }
+            .sortedByDescending { it.status.severity }
+            .forEach { append(bookResult(it)) }
+        if (verbose && report.sources.isNotEmpty()) appendLine(INDENT + style.dim("from: ${report.sources.joinToString(", ")}"))
+    }
+
+    /** One book result: the label and requirement (with its placement), then for problems the note and parts. */
+    fun bookResult(r: BookResult, suffix: String? = null): String = buildString {
+        val badge = style.status(r.status, Words.badge(r.status).padEnd(Words.BADGE_WIDTH))
+        append("$INDENT$badge  ${oneLine(r.description)}")
+        r.placement?.let { append(style.dim("  ($it)")) }
+        val problem = r.status.isProblem || r.status == ie.stu.arbiter.model.VerificationStatus.ERROR
+        if (!problem && r.note != null) append(style.dim("  (${oneLine(r.note!!)})"))
+        if (suffix != null) append("  ").append(suffix)
+        appendLine()
+        if (!problem && !verbose) return@buildString
+        if (problem) r.note?.let { appendLine(DETAIL + style.dim(oneLine(it))) }
+        for (part in r.parts) {
+            val note = part.note?.let { ": ${oneLine(it)}" } ?: ": ${Words.badge(part.status)}"
+            appendLine(DETAIL + style.dim(Words.numbered(part.chapter) + note))
+        }
+        if (verbose) {
+            val origin = r.origin?.file?.let { f -> " in $f" + (r.origin?.line?.let { ":$it" } ?: "") } ?: ""
+            appendLine(DETAIL + style.dim("${r.path}$origin"))
+        }
+    }
+
+    /**
+     * `41,200 of 80,000–95,000 words (52%); 14 of 20–24 chapters plus a prologue; 3 placeholders; 2 chapters not
+     * written yet`, or null when there is nothing to say.
+     */
+    fun progress(p: BookProgress, final: Boolean): String? {
+        val parts = buildList {
+            add(amount(p.words, p.wordsTarget, "word", percent = true))
+            val kinds = buildList {
+                if (p.prologues > 0) add(if (p.prologues == 1) "a prologue" else "${p.prologues} prologues")
+                if (p.epilogues > 0) add(if (p.epilogues == 1) "an epilogue" else "${p.epilogues} epilogues")
+            }
+            add(amount(p.chapters, p.chaptersTarget, "chapter", percent = false) + if (kinds.isEmpty()) "" else " plus " + kinds.joinToString(" and "))
+            if (p.placeholders > 0) add(Words.count(p.placeholders, "placeholder"))
+            if (p.unwritten.isNotEmpty()) add("${Words.count(p.unwritten.size, "chapter")} not written yet")
+            val min = p.chapterWordsTarget?.min
+            if (!final && min != null && p.short.isNotEmpty()) add("${Words.count(p.short.size, "chapter")} under ${Words.number(min)} words")
+        }
+        return parts.joinToString("; ")
+    }
+
+    /** `41,200 of 80,000–95,000 words (52%)` below a minimum, else `85,000 words (80,000–95,000)` or `41,200 words`. */
+    private fun amount(value: Int, target: CountRange?, noun: String, percent: Boolean): String {
+        val counted = Words.count(value, noun)
+        if (target == null) return counted
+        val min = target.min
+        return if (min != null && value < min) {
+            "${Words.number(value)} of ${target.compact()} ${noun}s" + if (percent && min > 0) " (${value * 100L / min}%)" else ""
+        } else {
+            "$counted (${target.compact()})"
         }
     }
 
@@ -127,12 +213,17 @@ class TextFormatter(
         }
     }
 
-    /** `Total: 5 passed, 5 failed, 1 skipped (11 contracts in 4 chapters)`, plus chapters that were not checked. */
+    /**
+     * `Total: 5 passed, 5 failed, 1 skipped (11 contracts in 4 chapters)`, plus chapters that were not checked and
+     * the book's tally.
+     */
     fun total(run: VerifyRun): String {
         val checked = run.outcomes.count { !it.report?.results.isNullOrEmpty() }
         val notChecked = run.failures.size
+        val book = run.book?.takeIf { it.results.isNotEmpty() }
         return totalLine(run.summary, checked) +
-            if (notChecked > 0) "; " + style.error("${Words.count(notChecked, "chapter")} not completely checked") else ""
+            (if (notChecked > 0) "; " + style.error("${Words.count(notChecked, "chapter")} not completely checked") else "") +
+            (if (book != null) ". ${style.bold("Book:")} ${Words.tally(book.summary, style)}" else "")
     }
 
     /** `Total: 5 passed, 5 failed (11 contracts in 4 chapters)`. */

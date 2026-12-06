@@ -27,6 +27,7 @@ import ie.stu.arbiter.model.ContractPath
  * Top-level keys (decision 0301):
  * - category keys match case- and punctuation-insensitively (`must_not`, `Must Not`, `must-not`);
  * - `chapter` is the file's [ChapterDeclaration]; `title`, `meta` and `notes` are ignored;
+ * - `book: true` makes the file a book file, read by [BookFileReader] (decision 1001); `book: false` is ignored;
  * - any other key is skipped with a [Severity.WARNING] and a did-you-mean suggestion (finding F11; there is no
  *   fallback category).
  *
@@ -77,10 +78,10 @@ object YamlContractParser {
             parseRoot(text)
         } catch (e: YamlException) {
             val warning = ContractWarning("Malformed YAML: ${e.message}", Severity.ERROR, file, e.line)
-            return ContractFileContent.failure(warning, ContractFiles.sniffChapter(text, markdown = false))
+            return ContractFileContent.failure(warning, ContractFiles.sniffChapter(text, markdown = false), ContractFiles.sniffBook(text, markdown = false))
         } catch (e: Exception) {
             val warning = ContractWarning("Malformed YAML: ${e.message ?: e::class.simpleName}", Severity.ERROR, file)
-            return ContractFileContent.failure(warning, ContractFiles.sniffChapter(text, markdown = false))
+            return ContractFileContent.failure(warning, ContractFiles.sniffChapter(text, markdown = false), ContractFiles.sniffBook(text, markdown = false))
         }
         return interpret(root, file)
     }
@@ -107,12 +108,15 @@ object YamlContractParser {
             )
             return ContractFileContent.failure(warning)
         }
+        val book = root.entries.entries.firstOrNull { BookFileReader.isBookKey(it.key.content) }
+        if (book != null && BookFileReader.isTrue(book.value)) return BookFileReader.yaml(root, file)
         val builder = Builder(file)
         var chapter: ChapterDeclaration? = null
         for ((keyNode, value) in root.entries) {
             val key = keyNode.content
             val category = ContractKeys.category(key)
             when {
+                BookFileReader.isBookKey(key) -> Unit
                 category != null -> builder.category(category, key, keyNode.location.line, unwrap(value))
                 ContractKeys.isChapterKey(key) -> chapter = builder.declaration(unwrap(value), keyNode.location.line)
                 ContractKeys.isReserved(key) -> Unit
