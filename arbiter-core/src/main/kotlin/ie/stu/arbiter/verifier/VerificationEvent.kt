@@ -14,8 +14,12 @@ sealed interface VerificationEvent {
     /** The chapter this event belongs to. */
     val chapter: ChapterRef
 
-    /** The run started; [contractCount] contracts will each get one [ContractVerified]. */
-    data class Started(override val chapter: ChapterRef, val contractCount: Int) : VerificationEvent
+    /**
+     * The run started; [contractCount] contracts will each get one [ContractVerified]. Of them, [bookContracts]
+     * are derived from book contracts (decision 1006): their results become parts of the book section and are left
+     * out of the chapter's report.
+     */
+    data class Started(override val chapter: ChapterRef, val contractCount: Int, val bookContracts: Int = 0) : VerificationEvent
 
     /** An LLM call is about to be made for [contracts] (one path for SINGLE strategy or a retry). */
     data class BatchStarted(override val chapter: ChapterRef, val contracts: List<ContractPath>) : VerificationEvent

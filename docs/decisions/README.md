@@ -150,4 +150,6 @@ What this makes easier or harder; what to revisit.
 | [1003](1003-placement-grammar.md) | Placement grammar | BKC | Proposed |
 | [1004](1004-arbiter-counts.md) | Arbiter counts; the model never does | BKC | Proposed |
 | [1005](1005-final-runs.md) | Minimums are progress while drafting; `--final` makes them requirements | BKC | Proposed |
+| [1006](1006-placement-checked-per-chapter.md) | Book contracts are checked one chapter at a time, then combined | BKC | Proposed |
 | [1007](1007-canon-category.md) | A `canon` category for established facts | BKC | Proposed |
+| [1008](1008-continuity-opt-in.md) | Continuity from `state_after` is opt-in and uses the canon question | BKC | Proposed |

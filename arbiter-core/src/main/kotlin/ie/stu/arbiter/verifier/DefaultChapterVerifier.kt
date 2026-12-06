@@ -1,5 +1,11 @@
 package ie.stu.arbiter.verifier
 
+import java.io.IOException
+import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.cache.CachePolicy
+import ie.stu.arbiter.cache.CacheKeys
+import ie.stu.arbiter.cache.CacheDecision
 import ie.stu.arbiter.cache.CacheStore
 import ie.stu.arbiter.cache.TextHasher
 import ie.stu.arbiter.contracts.ContractSet
@@ -67,6 +73,30 @@ class DefaultChapterVerifier(
             options = options,
             out = this,
         ).execute()
+    }
+
+    override suspend fun cached(chapter: ManuscriptChapter, contracts: List<Contract>, options: VerifyOptions): Map<String, VerificationResult> {
+        val store = cache?.takeIf { options.useCache } ?: return emptyMap()
+        if (contracts.isEmpty() || chapter.text.isBlank()) return emptyMap()
+        val entries = try {
+            store.load(chapter.ref.id).cache.entries
+        } catch (e: IOException) {
+            return emptyMap()
+        }
+        val hashes = HashMap<String?, String>()
+        val out = LinkedHashMap<String, VerificationResult>()
+        for (contract in contracts) {
+            val scope = ScopedText.of(chapter, contract) ?: continue
+            val decision = CachePolicy.decide(
+                entry = entries[contract.path.value],
+                contract = contract,
+                expected = CacheKeys.fingerprint(contract, llm.descriptor, PromptBuilder.PROMPT_VERSION),
+                textHash = hashes.getOrPut(scope.sectionId) { hasher.hash(scope.text) },
+                locate = { quote -> evidence.locate(quote, scope) },
+            )
+            if (decision is CacheDecision.Hit) out[contract.path.value] = decision.result
+        }
+        return out
     }
 
     companion object {

@@ -1,5 +1,6 @@
 package ie.stu.arbiter
 
+import ie.stu.arbiter.book.BookReport
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.ingest.WatchTarget
 import ie.stu.arbiter.model.ChapterVerificationReport
@@ -80,6 +81,7 @@ sealed interface WatchEvent {
      * @property skipped chapters of the run that were not verified because the backend became unavailable.
      * @property changes contracts whose status differs from the last completed run of the same chapter, in
      *   report order; on a chapter's first completed run every contract is listed with `before == null`.
+     * @property book the book section after this run (decision 1006), or null without book files.
      */
     data class RunFinished(
         val run: Int,
@@ -87,6 +89,7 @@ sealed interface WatchEvent {
         val failures: List<VerificationEvent.Failed>,
         val skipped: List<ChapterRef>,
         val changes: List<StatusChange>,
+        val book: BookReport? = null,
     ) : WatchEvent
 
     /** Something went wrong outside a chapter run (the chapter list could not be read); watching continues. */

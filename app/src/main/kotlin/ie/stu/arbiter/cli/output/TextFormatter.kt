@@ -1,5 +1,7 @@
 package ie.stu.arbiter.cli.output
 
+import ie.stu.arbiter.book.BookAggregator
+import ie.stu.arbiter.book.BookPart
 import ie.stu.arbiter.book.BookProgress
 import ie.stu.arbiter.book.BookReport
 import ie.stu.arbiter.book.BookResult
@@ -7,6 +9,7 @@ import ie.stu.arbiter.book.CountRange
 import ie.stu.arbiter.isBackendUnavailable
 import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.Confidence
+import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.RunStats
 import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.model.VerificationStatus
@@ -93,24 +96,42 @@ class TextFormatter(
         if (verbose && report.sources.isNotEmpty()) appendLine(INDENT + style.dim("from: ${report.sources.joinToString(", ")}"))
     }
 
-    /** One book result: the label and requirement (with its placement), then for problems the note and parts. */
+    /**
+     * One book result: the requirement with its placement (and, when it passes or is skipped, why), then for a
+     * problem its note and the chapters behind it, each with a quote. `--verbose` lists every chapter's share.
+     */
     fun bookResult(r: BookResult, suffix: String? = null): String = buildString {
         val badge = style.status(r.status, Words.badge(r.status).padEnd(Words.BADGE_WIDTH))
-        append("$INDENT$badge  ${oneLine(r.description)}")
-        r.placement?.let { append(style.dim("  ($it)")) }
-        val problem = r.status.isProblem || r.status == ie.stu.arbiter.model.VerificationStatus.ERROR
-        if (!problem && r.note != null) append(style.dim("  (${oneLine(r.note!!)})"))
+        val label = if (r.category == ContractCategory.CANON && r.path != BookAggregator.CONTINUITY_PATH) "Canon: " else ""
+        append("$INDENT$badge  $label${oneLine(r.description)}")
+        val problem = r.status.isProblem
+        val bracket = listOfNotNull(r.placement, r.note?.takeIf { !problem }?.let(::oneLine))
+        if (bracket.isNotEmpty()) append(style.dim("  (${bracket.joinToString("; ")})"))
         if (suffix != null) append("  ").append(suffix)
         appendLine()
-        if (!problem && !verbose) return@buildString
         if (problem) r.note?.let { appendLine(DETAIL + style.dim(oneLine(it))) }
-        for (part in r.parts) {
-            val note = part.note?.let { ": ${oneLine(it)}" } ?: ": ${Words.badge(part.status)}"
-            appendLine(DETAIL + style.dim(Words.numbered(part.chapter) + note))
-        }
+        if (!problem && !verbose) return@buildString
+        val shown = if (verbose) r.parts else r.parts.filter { it.status.isProblem }
+        for (part in shown.take(if (verbose) Int.MAX_VALUE else MAX_PARTS)) append(bookPart(part))
+        if (shown.size > MAX_PARTS && !verbose) appendLine(DETAIL + style.dim("and ${shown.size - MAX_PARTS} more"))
         if (verbose) {
             val origin = r.origin?.file?.let { f -> " in $f" + (r.origin?.line?.let { ":$it" } ?: "") } ?: ""
             appendLine(DETAIL + style.dim("${r.path}$origin"))
+        }
+    }
+
+    /** `4. The Lost Pages: not found`, then up to two of its quotes (all with `--verbose`). */
+    private fun bookPart(part: BookPart): String = buildString {
+        val what = part.note?.takeIf { it.isNotBlank() }?.let { oneLine(it) } ?: Words.status(part.status)
+        val prefix = if (verbose) Words.badge(part.status) + "  " else ""
+        appendLine(DETAIL + style.dim("$prefix${Words.numbered(part.chapter)}: $what"))
+        val quotes = part.result?.evidence.orEmpty().sortedByDescending { it.verified }
+        val showQuotes = verbose || part.status == VerificationStatus.VIOLATED || part.status == VerificationStatus.PARTIAL
+        if (showQuotes) {
+            for (e in quotes.take(if (verbose) Int.MAX_VALUE else 2)) {
+                val marker = if (e.verified) "" else " (not found in the text)"
+                appendLine("$DETAIL  " + style.dim(quoted(oneLine(e.quote)) + marker))
+            }
         }
     }
 
@@ -266,6 +287,9 @@ class TextFormatter(
             (if (error.isBackendUnavailable) "the model became unavailable: " else "") + error.message.orEmpty().trim()
 
         /** [s] as one line (line breaks become spaces). */
+        /** Chapters listed under a failed book result before "and N more". */
+        private const val MAX_PARTS = 5
+
         internal fun oneLine(s: String): String = s.trim().replace(Regex("\\s*\\n\\s*"), " ")
 
         /** Quotation marks that may open or close a quote taken from dialogue. */

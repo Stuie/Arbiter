@@ -2,6 +2,7 @@ package ie.stu.arbiter.verifier
 
 import ie.stu.arbiter.ArbiterException
 import ie.stu.arbiter.LlmOutputTruncatedException
+import ie.stu.arbiter.book.BookPlanner
 import ie.stu.arbiter.cache.CacheDecision
 import ie.stu.arbiter.cache.CacheEntry
 import ie.stu.arbiter.cache.CacheKeys
@@ -17,6 +18,7 @@ import ie.stu.arbiter.llm.LlmResponse
 import ie.stu.arbiter.llm.ReasoningEffort
 import ie.stu.arbiter.model.ChapterVerificationReport
 import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.model.ContractPath
 import ie.stu.arbiter.model.ContractScope
 import ie.stu.arbiter.model.RunStats
 import ie.stu.arbiter.model.VerificationResult
@@ -256,9 +258,11 @@ internal class VerificationRun(
         entries = map
         // Prune entries for contracts that no longer exist, unless the contract set is incomplete because a
         // contract file failed to load (then its contracts' entries must survive until the file is fixed).
+        // Entries of book contracts are kept: a run without the book (a broken book file, a single-file check)
+        // must not throw away their results (decision 1006).
         if (!contracts.hasErrors) {
             val current = list.mapTo(HashSet()) { it.path.value }
-            if (map.keys.retainAll(current)) saveCache()
+            if (map.keys.removeIf { it !in current && !BookPlanner.isDerived(ContractPath(it)) }) saveCache()
         }
     }
 

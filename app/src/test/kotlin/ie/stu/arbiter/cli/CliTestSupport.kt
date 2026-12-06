@@ -110,10 +110,13 @@ internal object CliTestSupport {
     }
 
     /** The verdict a model gives when everything is in order. */
-    fun allMet(path: String): Answer = when {
-        path.startsWith("must_not") -> Answer("absent")
-        path.startsWith("must_establish") -> Answer("fully_met", listOf("Renick Val wiped the sweat from his forehead"))
-        else -> Answer("fully_met", listOf("Mara found the forged letter under the bar"))
+    fun allMet(path: String): Answer {
+        val p = path.removePrefix("book.")
+        return when {
+            p.startsWith("must_not") || p.startsWith("canon") || p.startsWith("continuity.") -> Answer("absent")
+            p.startsWith("must_establish") -> Answer("fully_met", listOf("Renick Val wiped the sweat from his forehead"))
+            else -> Answer("fully_met", listOf("Mara found the forged letter under the bar"))
+        }
     }
 
     /** A fake model answering with [answer]. */

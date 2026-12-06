@@ -1,5 +1,7 @@
 package ie.stu.arbiter.verifier
 
+import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.model.Contract
 import ie.stu.arbiter.contracts.ContractSet
 import ie.stu.arbiter.ingest.ManuscriptChapter
 import ie.stu.arbiter.llm.LlmOptions
@@ -83,4 +85,12 @@ interface ChapterVerifier {
         contracts: ContractSet,
         options: VerifyOptions = VerifyOptions(),
     ): Flow<VerificationEvent>
+
+    /**
+     * The cached results of [contracts] in [chapter] that a run would reuse as they are, by path, without asking
+     * the model (decision 1006: the book section of a subset run). Contracts with no usable cached result are
+     * left out. Empty when caching is off or unavailable; never throws for cache problems.
+     */
+    suspend fun cached(chapter: ManuscriptChapter, contracts: List<Contract>, options: VerifyOptions = VerifyOptions()): Map<String, VerificationResult> =
+        emptyMap()
 }

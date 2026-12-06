@@ -1,5 +1,6 @@
 package ie.stu.arbiter.cli.output
 
+import ie.stu.arbiter.book.BookReport
 import ie.stu.arbiter.StatusChange
 import ie.stu.arbiter.WatchEvent
 import ie.stu.arbiter.cli.Console
@@ -31,12 +32,15 @@ import java.time.temporal.ChronoUnit
  *     PASS       Ilse confesses the forged manifest to Captain Orrin.  (was not found)
  *     NOT FOUND  Ilse crosses the estuary and first sees the salt works.
  *   No change: 1. Before the Tide
+ *   Book   5 passed, 1 failed  (was 4 passed, 2 failed)
+ *     PASS       Ilse mentions her brother's debt  (in 2 and 4)  (was not found)
  *   Total: 6 passed, 4 failed, 1 skipped (11 contracts in 4 chapters)
  *   ```
  *
  *   For each re-checked chapter: its tally (and the tally before), every contract whose status changed (with why,
  *   when it now fails), then the contracts still failing; chapters with no change and nothing failing share one
- *   line; then the total over every chapter's latest results.
+ *   line; then, with book files, the book's tally and the book results that changed or still fail (decision
+ *   1006); then the total over every chapter's latest results.
  * - With `--format json`, every run is one line of JSON (JSON Lines) on stdout.
  *
  * Progress and the "watching" message go to stderr; on an interactive terminal they are one status line that is
@@ -58,6 +62,9 @@ class WatchPrinter(
 
     /** The latest completed report of every chapter, by id. */
     private val latest = LinkedHashMap<String, ChapterVerificationReport>()
+
+    /** The book section after the previous run. */
+    private var lastBook: BookReport? = null
 
     /** Prints what [event] means for the author. */
     suspend fun on(event: WatchEvent) {
@@ -96,11 +103,13 @@ class WatchPrinter(
         val chapters = event.reports.map { it.chapter } + event.failures.map { it.chapter }
         val counts = placeholders(chapters)
         val previous = latest.toMap()
+        val previousBook = lastBook
         event.reports.forEach { latest[it.chapter.id] = it }
         when (format) {
             OutputFormat.JSON -> console.raw(JsonOutput.compact.encodeToString(JsonElement.serializer(), json(event, counts)))
-            OutputFormat.TEXT -> console.out(if (event.run == 1) initial(event, counts) else delta(event, previous, counts))
+            OutputFormat.TEXT -> console.out(if (event.run == 1) initial(event, counts) else delta(event, previous, counts, previousBook))
         }
+        event.book?.let { lastBook = it }
         waiting()
     }
 
@@ -118,7 +127,7 @@ class WatchPrinter(
         val outcomes = event.reports.map { ChapterOutcome(it.chapter, it, null, counts[it.chapter.id]) } +
             event.failures.map { ChapterOutcome(it.chapter, it.partialReport, it.error, counts[it.chapter.id]) }
         return buildString {
-            append(text.format(VerifyRun(outcomes.sortedBy { it.chapter.order })))
+            append(text.format(VerifyRun(outcomes.sortedBy { it.chapter.order }, book = event.book)))
             if (event.skipped.isNotEmpty()) append(skipped(event.skipped))
         }
     }
@@ -131,6 +140,7 @@ class WatchPrinter(
         event: WatchEvent.RunFinished,
         previous: Map<String, ChapterVerificationReport> = emptyMap(),
         counts: Map<String, Int> = emptyMap(),
+        previousBook: BookReport? = null,
     ): String = buildString {
         val checked = event.reports.map { it.chapter } + event.failures.map { it.chapter } + event.skipped
         appendLine("${style.bold("[${now()}]")} Re-checked ${names(checked)}${changedSuffix()}")
@@ -156,6 +166,7 @@ class WatchPrinter(
         }
         if (unchanged.isNotEmpty()) appendLine(style.dim("No change: " + unchanged.joinToString(", ") { Words.numbered(it) }))
         if (event.skipped.isNotEmpty()) append(skipped(event.skipped))
+        event.book?.takeIf { it.results.isNotEmpty() }?.let { append(bookDelta(it, previousBook)) }
         val withResults = latest.values.filter { it.results.isNotEmpty() }
         if (withResults.size > 1) {
             appendLine(text.totalLine(VerificationSummary.fromResults(withResults.flatMap { it.results }), withResults.size))
@@ -195,6 +206,33 @@ class WatchPrinter(
             .filter { it.status.isProblem && it.contract.path !in changedPaths }
             .sortedByDescending { it.status.severity }
             .forEach { append(text.result(it, details = false)) }
+    }
+
+    /** The book's tally (and the tally before), the book results whose status changed, then those still failing. */
+    private fun bookDelta(book: BookReport, before: BookReport?): String = buildString {
+        val now = Words.tally(book.summary, style)
+        val was = before?.let { Words.plainTally(it.summary) }
+        val previous = before?.results.orEmpty().associateBy { it.path }
+        val changed = book.results.filter { previous[it.path]?.status != it.status }
+        val suffix = when {
+            before == null -> ""
+            changed.isEmpty() -> style.dim("  (no change)")
+            was != Words.plainTally(book.summary) -> style.dim("  (was $was)")
+            else -> ""
+        }
+        appendLine(style.bold("Book") + "   " + now + suffix)
+        if (before == null) return@buildString
+        for (r in changed) {
+            val label = previous[r.path]?.let { "was ${was(it.status)}" } ?: "new"
+            append(text.bookResult(r, suffix = style.dim("($label)")))
+        }
+        book.results
+            .filter { it.status.isProblem && it !in changed }
+            .sortedByDescending { it.status.severity }
+            .forEach { r ->
+                val badge = style.status(r.status, Words.badge(r.status).padEnd(Words.BADGE_WIDTH))
+                appendLine("${TextFormatter.INDENT}$badge  ${TextFormatter.oneLine(r.description)}" + (r.placement?.let { style.dim("  ($it)") } ?: ""))
+            }
     }
 
     private fun was(status: VerificationStatus?): String = when (status) {
@@ -241,6 +279,7 @@ class WatchPrinter(
             event.failures.forEach { f -> f.partialReport?.let { add(JsonOutput.report(it, false, counts[it.chapter.id])) } }
         }
         put("skipped", buildJsonArray { event.skipped.forEach { add(JsonOutput.chapter(it)) } })
+        put("book", event.book?.let(JsonOutput::book) ?: kotlinx.serialization.json.JsonNull)
         putJsonArray("changes") {
             event.changes.forEach { c ->
                 add(

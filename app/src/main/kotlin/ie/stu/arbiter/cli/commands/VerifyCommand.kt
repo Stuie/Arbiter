@@ -138,7 +138,7 @@ class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
                 failOn = threshold,
                 countLintErrors = !allowContractErrors,
                 project = project.description,
-                book = arbiter.book(final),
+                book = arbiter.book(final, ids),
                 final = final,
             )
             when (report.format) {

@@ -5,7 +5,7 @@ This guide covers everything Arbiter can do. The [README](../README.md) is the s
 - [Getting started](#getting-started)
 - [Setting up a project](#setting-up-a-project): Neo, a folder of chapters, one file, a split manuscript, Word, no setup
 - [Contracts](#contracts): categories, the Markdown checklist, YAML, naming chapters, outline cards
-- [The whole book](#the-whole-book): book files, word and chapter targets, groups, placements, `--final`
+- [The whole book](#the-whole-book): book files, word and chapter targets, groups, placements, canon, continuity, `--final`
 - [Cleaning the text: ingest rules](#cleaning-the-text-ingest-rules)
 - [Checking chapters](#checking-chapters): `verify`, statuses, evidence, the cache, exit codes, JSON
 - [Watching while you write](#watching-while-you-write)
@@ -387,6 +387,9 @@ book: true
 
 ## Canon
 - Ilse's eyes are grey
+
+## Continuity
+- state_after
 ```
 
 The same in YAML:
@@ -413,6 +416,7 @@ must_not:
   - A character uses a mobile phone
 canon:
   - Ilse's eyes are grey
+continuity: state_after
 ```
 
 A project may have several book files (`book.md`, `canon.md`, ...). They are combined in file-name order; if two use the same contract path, group name or target, the first wins and the other is a warning. A book file applies to no chapter of its own, so a book file with `chapter:` is an error.
@@ -468,22 +472,49 @@ A placement says where a book contract applies. In Markdown it is a `###` headin
 
 A `###` heading under a category that is not one of these is a warning, and the items under it are ignored.
 
-> **For now** `arbiter verify` checks the book's targets and the finishing checks. Contracts and canon facts in a book file are read, and `arbiter contracts` lists each with the chapters it selects, but they are not checked yet. A `canon` fact in a chapter's own contract file is checked with that chapter.
+### How book contracts are checked
+
+The model only ever reads one chapter at a time. A book contract is added to the contracts of every chapter it selects, and goes into that chapter's own calls to the model, grouped with the chapter's contracts of the same kind. So a book contract usually makes a chapter's calls a little larger rather than adding calls. Arbiter then combines the chapters' answers by the rules in the table above.
+
+- `First in X` is also checked in every chapter before X, as "does this already happen here?", so a reveal that comes too early is found and Arbiter says where.
+- The answers about book contracts appear in the Book section, not in the chapters' own tallies. A "not found" in chapter 11 for *somewhere in 10 to 14* is not chapter 11's problem.
+- A chapter with no text yet is SKIPPED, as for chapter contracts. *In 2 and 4* with 4 unwritten is SKIPPED until 4 is written; *somewhere in 10 to 14* with nothing found yet and 13 unwritten is SKIPPED, because it may still happen there. For `must not` and canon, unwritten chapters cannot break anything, so they are left out.
+- Verdicts are cached per chapter like any other. Editing chapter 7 re-checks only chapter 7's share, and moving a contract to another placement heading re-checks nothing it was already judged on.
+- `arbiter verify 4` checks chapter 4 and lists the book contracts that involve it. Their shares in other chapters come from the cache when it is still valid for those chapters' text; otherwise they are "not checked in this run".
+- The progress line shows the count: `Checking 2/3: The Ferry (6 contracts + 4 for the book)`.
+
+### Canon
+
+A `canon` fact is something no chapter may contradict: "Ilse's eyes are grey", "The ferry crosses only at high tide". A chapter passes unless it contradicts the fact, so a chapter that never mentions it passes. A change the chapter shows happening is not a contradiction, and neither is a character who lies or is mistaken.
+
+Every canon fact is checked in every chapter it applies to, so 20 facts add 20 questions to each chapter. To keep runs quick, give a fact a placement when it only matters in part of the book (`### In act 2`). Canon is new: treat its VIOLATED results as prompts to look, and expect the odd false alarm.
+
+### Continuity
+
+With `continuity: state_after` (Markdown: a `## Continuity` section containing `- state_after`), each chapter's `state_after` contracts are carried into the next chapter in reading order as canon facts: "At the end of The Ferry, ilse location: On the north shore". The next chapter fails if it contradicts one without showing the change. The Book section has one Continuity line; when it fails it lists the chapters and facts.
 
 ### The Book section
 
 When the project has a book file, or with `--final`, the report ends with a Book section:
 
 ```
-Book   1 passed, 1 failed
-  Progress: 849 of 120,000–125,000 words (0%); 1 of 61 chapters
-  VIOLATED   "single": at most 3
-             used 4 times, 1 too many
-             1. Chapter 1: 4 times
-  PASS       Chapter words: at most 1,000  (1 written chapter, longest 849 words)
+Book   3 passed, 2 failed
+  Progress: 41,200 of 80,000–95,000 words (52%); 14 of 20–24 chapters plus a prologue
+  VIOLATED   The forger is named  (first in 18)
+             already in 9. Low Water
+             9. Low Water: already happens here
+               "It was Orrin who forged the manifest, she realised."
+  NOT FOUND  Ilse mentions her brother's debt  (in 2 and 4)
+             not found in 4. The Lost Pages (1 of 2 chapters)
+             4. The Lost Pages: not found
+  PASS       Canon: Ilse's eyes are grey  (every chapter; 14 chapters)
+  PASS       Continuity: each chapter's state after holds in the next  (12 facts carried into the next chapter)
+  PASS       "suddenly": at most 10  (used 7 times)
 
-Total: 11 passed, 3 failed (14 contracts in 1 chapter). Book: 1 passed, 1 failed
+Total: 31 passed, 4 failed (35 contracts in 9 chapters). Book: 3 passed, 2 failed
 ```
+
+Failed book results list the chapters behind them, with quotes. `--verbose` lists every chapter's share. In `arbiter watch`, each run after the first adds a `Book` line with its tally and what it was, then the book results that changed or still fail.
 
 A failed book result fails the run like a failed chapter contract (exit status 1, subject to `--fail-on`). `arbiter chapters` shows the total against the words target, and `arbiter contracts` lists the book file after the chapters.
 
@@ -679,7 +710,7 @@ The document has:
 - `reports`: one per chapter, with every result's status, confidence, evidence quotes (each with `verified` and, when found, its `span` in the chapter text), note, `fromCache` and timing. Each report also has `complete` and, for Neo, `placeholders`;
 - `failures`: the chapters that could not be checked, and why;
 - `lint`: problems in the contract files;
-- `book`: `null` without a book file or `--final`; otherwise `final`, `sources`, its own `summary`, `progress` (words, chapters by kind, placeholders, unwritten and short chapters, and the targets) and `results` (each with `path`, `description`, `status`, `note` and per-chapter `parts`). The top-level `summary` counts chapter results only.
+- `book`: `null` without a book file or `--final`; otherwise `final`, `sources`, its own `summary`, `progress` (words, chapters by kind, placeholders, unwritten and short chapters, and the targets) and `results` (each with `path`, `description`, `category`, `placement`, `status`, `note` and per-chapter `parts`, each with the chapter's full `result` and its evidence). The top-level `summary` counts chapter results only, and chapter reports never contain book contracts.
 
 ---
 

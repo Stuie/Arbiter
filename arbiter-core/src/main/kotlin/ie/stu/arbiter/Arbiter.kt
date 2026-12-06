@@ -1,7 +1,9 @@
 package ie.stu.arbiter
 
+import ie.stu.arbiter.book.BookAggregator
 import ie.stu.arbiter.book.BookContractSet
 import ie.stu.arbiter.book.BookMetrics
+import ie.stu.arbiter.book.BookPlanner
 import ie.stu.arbiter.book.BookReport
 import ie.stu.arbiter.cache.CacheStore
 import ie.stu.arbiter.cache.JsonDirectoryCacheStore
@@ -19,6 +21,10 @@ import ie.stu.arbiter.llm.LlmClients
 import ie.stu.arbiter.llm.LlmDescriptor
 import ie.stu.arbiter.llm.LlmHealth
 import ie.stu.arbiter.model.ChapterVerificationReport
+import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.model.ContractCategory
+import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.model.VerificationSummary
 import ie.stu.arbiter.project.LlmConfig
 import ie.stu.arbiter.project.Project
 import ie.stu.arbiter.project.ProjectLoader
@@ -92,6 +98,12 @@ class Arbiter internal constructor(
 
     private val chapterLocks = ConcurrentHashMap<String, Mutex>()
 
+    /**
+     * The results of each chapter's derived book contracts from its latest run through this facade, by chapter id
+     * and then path (decision 1006). [book] combines them; chapters not run use the cache.
+     */
+    private val latestParts = ConcurrentHashMap<String, Map<String, VerificationResult>>()
+
     /** Where results are cached, or null when caching is off or unknown. */
     val cacheDir: Path? get() = project?.cacheDir
 
@@ -133,30 +145,49 @@ class Arbiter internal constructor(
     suspend fun bookContracts(): BookContractSet = io { contractSource.book() }
 
     /**
-     * The book section (decisions 1000 and 1004): the draft's progress and the results of the book files' targets,
-     * counted over every chapter as it is now. No model is asked. Null when there are no book files and [final] is
-     * false.
+     * The book section (decisions 1000, 1004 and 1006): the draft's progress, the results of the book files'
+     * targets, and each book contract combined from its chapters' results. Null when there are no book files and
+     * [final] is false.
+     *
+     * Counting needs no model. A book contract's share in a chapter is that chapter's result from its latest run
+     * through this facade ([verify], [watch]) or, failing that, a cached result still valid for the chapter's
+     * current text; with neither it is "not checked in this run". With [chapterIds] (a subset run), only the book
+     * contracts involving those chapters are listed; targets are always about the whole book.
      *
      * With [final] (`verify --final`), minimums are requirements and the finishing checks (no placeholders left,
-     * every chapter written) are results. A chapter that cannot be read is left out of the counts, with a warning.
+     * every chapter written) are results. A chapter that cannot be read is left out, with a warning.
      *
+     * @param options the run's options; the cache is consulted only when they allow it.
      * @throws ArbiterException when the chapter list cannot be read.
      */
-    suspend fun book(final: Boolean = false): BookReport? = io {
-        val set = contractSource.book()
-        if (set.isEmpty && !final) return@io null
+    suspend fun book(final: Boolean = false, chapterIds: List<String>? = null, options: VerifyOptions = defaultOptions): BookReport? {
+        val set = io { contractSource.book() }
+        if (set.isEmpty && !final) return null
+        val refs = chapters()
+        val plan = planOf(set, refs)
+        val verifier = if (plan != null) runCatching { backend.verifier() }.getOrNull() else null
         val phrases = BookMetrics.phrases(set)
         val warnings = ArrayList<String>()
-        val counts = manuscript.chapters().mapNotNull { ref ->
-            try {
-                BookMetrics.count(manuscript.load(ref.id), phrases)
+        val counts = ArrayList<BookMetrics.ChapterCounts>()
+        val parts = HashMap<String, BookAggregator.ChapterParts>()
+        var previousStateAfter = emptyList<Contract>()
+        for (ref in refs) {
+            val chapter = try {
+                io { manuscript.load(ref.id) }
             } catch (e: ArbiterException) {
                 warnings += "${ref.order}. ${ref.displayName} could not be read, so it is not counted: ${e.message.orEmpty().trim()}"
-                null
+                previousStateAfter = emptyList()
+                continue
             }
+            counts += BookMetrics.count(chapter, phrases)
+            if (plan == null) continue
+            val derived = plan.derived(ref, previousStateAfter)
+            parts[ref.id] = BookAggregator.ChapterParts(ref, derived, partsOf(chapter, derived, verifier, options), chapter.text.isBlank())
+            if (plan.continuity) previousStateAfter = stateAfterOf(chapter)
         }
-        val (progress, results) = BookMetrics.evaluate(set, counts, final)
-        BookReport(results, progress, final, warnings, set.sources)
+        val (progress, counted) = BookMetrics.evaluate(set, counts, final)
+        val placed = plan?.let { BookAggregator.combine(it, parts, chapterIds?.toSet()) }.orEmpty()
+        return BookReport(placed + counted, progress, final, warnings, set.sources)
     }
 
     /**
@@ -200,8 +231,9 @@ class Arbiter internal constructor(
         if (selected.isEmpty()) return@flow
         backend.verifier() // fail before any event if the client cannot be created
         val notices = if (chapterIds == null) pruneCache(all, options) else mutableListOf()
+        val plan = bookPlan(all)
         for (ref in selected) {
-            val outcome = runChapter(ref, options, allowContractErrors, notices) { emit(it) }
+            val outcome = runChapter(ref, options, allowContractErrors, notices, plan) { emit(it) }
             if (outcome is ChapterOutcome.Failed && outcome.event.error.isBackendUnavailable) return@flow
         }
     }
@@ -299,6 +331,78 @@ class Arbiter internal constructor(
         }
     }
 
+    /** The book plan over [all], or null when the book files place no contract and carry no continuity. */
+    private suspend fun bookPlan(all: List<ChapterRef>): BookPlanner.BookPlan? {
+        val set = try {
+            io { contractSource.book() }
+        } catch (e: ArbiterException) {
+            return null
+        }
+        return planOf(set, all)
+    }
+
+    private fun planOf(set: BookContractSet, all: List<ChapterRef>): BookPlanner.BookPlan? =
+        if (set.contracts.isEmpty() && !set.continuity) null else BookPlanner.plan(set, all).takeIf { !it.isEmpty }
+
+    /** [chapter]'s chapter-wide `state_after` contracts, for continuity; empty when they cannot be read. */
+    private suspend fun stateAfterOf(chapter: ManuscriptChapter): List<Contract> = try {
+        io { contractSource.contractsFor(chapter) }.contracts.filter { it.category == ContractCategory.STATE_AFTER }
+    } catch (e: ArbiterException) {
+        emptyList()
+    }
+
+    /** The derived contracts of [chapter] under [plan]; with continuity, reads the previous chapter's contracts. */
+    private suspend fun derivedFor(plan: BookPlanner.BookPlan?, chapter: ChapterRef): List<Contract> {
+        if (plan == null) return emptyList()
+        val previous = if (plan.continuity) plan.previous(chapter) else null
+        val stateAfter = previous?.let { ref ->
+            try {
+                stateAfterOf(io { manuscript.load(ref.id) })
+            } catch (e: ArbiterException) {
+                emptyList()
+            }
+        }.orEmpty()
+        return plan.derived(chapter, stateAfter)
+    }
+
+    /**
+     * The results of [derived] in [chapter] for the book section: from the chapter's latest run when they were
+     * checked with the same text of contract, else from the cache; SKIPPED for an unwritten chapter.
+     */
+    private suspend fun partsOf(
+        chapter: ManuscriptChapter,
+        derived: List<Contract>,
+        verifier: ChapterVerifier?,
+        options: VerifyOptions,
+    ): Map<String, VerificationResult> {
+        if (derived.isEmpty()) return emptyMap()
+        if (chapter.text.isBlank()) return derived.associate { it.path.value to VerificationResult.skipped(it) }
+        val latest = latestParts[chapter.ref.id].orEmpty()
+        val out = LinkedHashMap<String, VerificationResult>()
+        val missing = ArrayList<Contract>()
+        for (c in derived) {
+            val r = latest[c.path.value]
+            if (r != null && r.contract.description == c.description && r.contract.category == c.category) {
+                out[c.path.value] = r.copy(contract = c)
+            } else {
+                missing += c
+            }
+        }
+        if (missing.isNotEmpty() && verifier != null) out += verifier.cached(chapter, missing, options)
+        return out
+    }
+
+    /**
+     * [report] without the derived book results, which are remembered for [book] (decision 1006). The summary is
+     * recounted over the chapter's own results; the stats still cover the whole run.
+     */
+    private fun ownPart(report: ChapterVerificationReport, derived: Boolean): ChapterVerificationReport {
+        if (!derived) return report
+        val (book, own) = report.results.partition { BookPlanner.isDerived(it.contract.path) }
+        latestParts[report.chapter.id] = latestParts[report.chapter.id].orEmpty() + book.associateBy { it.contract.path.value }
+        return report.copy(results = own, summary = VerificationSummary.fromResults(own))
+    }
+
     private sealed interface ChapterOutcome {
         data class Completed(val report: ChapterVerificationReport) : ChapterOutcome
         data class Failed(val event: VerificationEvent.Failed) : ChapterOutcome
@@ -313,6 +417,7 @@ class Arbiter internal constructor(
         options: VerifyOptions,
         allowContractErrors: Boolean,
         notices: MutableList<String>,
+        plan: BookPlanner.BookPlan?,
         emit: suspend (VerificationEvent) -> Unit,
     ): ChapterOutcome? = lockFor(ref.id).withLock {
         suspend fun fail(chapter: ChapterRef, error: ArbiterException): ChapterOutcome {
@@ -334,8 +439,21 @@ class Arbiter internal constructor(
         if (contracts.hasErrors && !allowContractErrors) return@withLock fail(chapter.ref, contractErrors(chapter, contracts))
 
         var outcome: ChapterOutcome? = null
-        val quiet = contracts.copy(warnings = contracts.warnings.filter { it.severity != Severity.INFO })
-        backend.verifier().verify(chapter, quiet, options).collect { event ->
+        // The chapter's book contracts ride in its own batches (decision 1006); their results are split off below.
+        val derived = derivedFor(plan, chapter.ref)
+        val quiet = contracts.copy(
+            contracts = contracts.contracts + derived,
+            warnings = contracts.warnings.filter { it.severity != Severity.INFO },
+        )
+        val hasDerived = derived.isNotEmpty()
+        if (hasDerived) latestParts.remove(chapter.ref.id)
+        backend.verifier().verify(chapter, quiet, options).collect { raw ->
+            val event = when (raw) {
+                is VerificationEvent.Started -> raw.copy(bookContracts = derived.size)
+                is VerificationEvent.Completed -> raw.copy(report = ownPart(raw.report, hasDerived))
+                is VerificationEvent.Failed -> raw.copy(partialReport = raw.partialReport?.let { ownPart(it, hasDerived) })
+                else -> raw
+            }
             emit(event)
             if (event is VerificationEvent.Started && notices.isNotEmpty()) {
                 notices.forEach { emit(VerificationEvent.Warning(event.chapter, it)) }
@@ -387,12 +505,13 @@ class Arbiter internal constructor(
 
         val run = ++state.runs
         emit(WatchEvent.RunStarted(run, toVerify, changes?.paths.orEmpty(), changes?.requiresRescan ?: true))
+        val plan = bookPlan(chapters)
         val reports = mutableListOf<ChapterVerificationReport>()
         val failures = mutableListOf<VerificationEvent.Failed>()
         val statusChanges = mutableListOf<StatusChange>()
         var skipped = emptyList<ChapterRef>()
         for ((index, ref) in toVerify.withIndex()) {
-            when (val outcome = runChapter(ref, options, false, state.notices) { emit(WatchEvent.Verification(run, it)) }) {
+            when (val outcome = runChapter(ref, options, false, state.notices, plan) { emit(WatchEvent.Verification(run, it)) }) {
                 is ChapterOutcome.Completed -> {
                     val report = outcome.report
                     reports += report
@@ -409,7 +528,12 @@ class Arbiter internal constructor(
                 null -> Unit
             }
         }
-        emit(WatchEvent.RunFinished(run, reports, failures, skipped, statusChanges))
+        val book = try {
+            book(final = false, chapterIds = state.selection?.toList(), options = options)
+        } catch (e: ArbiterException) {
+            null
+        }
+        emit(WatchEvent.RunFinished(run, reports, failures, skipped, statusChanges, book))
     }
 
     companion object {

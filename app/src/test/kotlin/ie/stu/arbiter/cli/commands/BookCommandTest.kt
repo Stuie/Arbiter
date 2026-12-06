@@ -1,6 +1,7 @@
 package ie.stu.arbiter.cli.commands
 
 import ie.stu.arbiter.cli.CliTestSupport.cli
+import ie.stu.arbiter.cli.CliTestSupport.model
 import ie.stu.arbiter.cli.CliTestSupport.project
 import ie.stu.arbiter.cli.CliTestSupport.run
 import ie.stu.arbiter.cli.CliTestSupport.twoChapterProject
@@ -158,12 +159,19 @@ class BookCommandTest {
     }
 
     @Test
-    fun `book contracts are not sent to the model in this phase and the book file is not a chapter's`() {
+    fun `a book contract rides in the chapter's own call and is reported in the book, not the chapter`() {
         project(dir)
-        book("## Must occur\n- Something in every chapter\n")
-        val result = cli(dir).run("verify")
+        book("## Must occur\n- Something in every chapter\n## Canon\n- Mara is left-handed\n")
+        val llm = model()
+        val result = cli(dir, llm).run("verify")
         assertEquals(0, result.statusCode, result.output)
-        assertFalse(result.stdout.contains("Something in every chapter"), result.stdout)
-        assertTrue(result.stdout.contains("3 passed"), result.stdout)
+        assertContains(result.stdout, "1. Chapter 1   3 passed\n")
+        assertContains(result.stdout, "Book   2 passed")
+        assertContains(result.stdout, "  PASS       Something in every chapter  (every chapter; in 1. Chapter 1)")
+        assertContains(result.stdout, "  PASS       Canon: Mara is left-handed  (every chapter; in 1. Chapter 1)")
+        assertContains(result.stdout, "Total: 3 passed (3 contracts in 1 chapter). Book: 2 passed")
+        assertContains(result.stderr, "Checking Chapter 1 (3 contracts + 2 for the book)")
+        // must_occur rides with the chapter's LOW batch, canon with its MEDIUM batch: still two calls.
+        assertEquals(2, llm.requestCount)
     }
 }

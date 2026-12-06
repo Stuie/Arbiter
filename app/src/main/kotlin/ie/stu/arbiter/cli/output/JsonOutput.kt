@@ -118,6 +118,7 @@ object JsonOutput {
         put("status", r.status.name)
         put("note", r.note)
         put("placement", r.placement)
+        put("category", r.category?.key)
         put("origin", origin(r.origin))
         putJsonArray("parts") { r.parts.forEach { add(part(it)) } }
     }

@@ -40,7 +40,8 @@ arbiter-core/                      the library; no console I/O
       pipeline/                    IngestPipeline, presets, rules, ChapterSplitter, block extraction, note anchors
       neo/  docx/                  Neo library/book/chapter readers; .docx reader
     contracts/                     YAML and Markdown parsers, contracts directory, folder files, outline cards, merger, linter, BookFileReader
-    book/                          book files (decisions 1000–1099): ChapterSelection, BookSyntax, Book model, BookMetrics (counting)
+    book/                          book files (decisions 1000–1099): ChapterSelection, BookSyntax, Book model, BookMetrics (counting),
+                                   BookPlanner (derived book./continuity. contracts per chapter), BookAggregator (combines shares)
     model/                         Contract, ContractPath, VerificationResult, Evidence, TextSpan, ChapterVerificationReport
     text/                          TypographicNormalizer, TolerantQuoteLocator, ApproximateMatcher
     verifier/                      DefaultChapterVerifier, BatchPlanner, PromptBuilder (PROMPT_VERSION), ResponseParser, EvidenceVerifier, VerificationEvent
@@ -84,6 +85,7 @@ docs/                              USER_GUIDE.md, decisions/, plan/
 
 - **Categories:** `must_establish`, `must_occur`, `must_achieve`, `must_not`, `state_after`, `outline` (from Neo outline cards) and `canon` (a fact no chapter may contradict; negative polarity like `must_not`, decision 1007). Every leaf string is one contract.
 - **Book files** (`book: true` in a contracts-directory file, decision 1001) hold targets, groups and placed book contracts. They apply to no chapter; `Arbiter.book(final)` returns the `BookReport` shown after the chapters (decision 1000).
+- **Book contracts ride in chapter batches** (decision 1006): `runChapter` adds each chapter's derived `book.`/`continuity.` contracts to its set, then splits them out of the report; `book()` combines them. The model never reads more than one chapter per call.
 - **Paths:** the category key, a segment per map key and `[i]` per list item: `must_occur[1]`, `must_establish.protagonist[0].name`, `outline.sec-…` (decision 0300).
 - **Statuses** (`VerificationStatus`): `SATISFIED`, `PARTIAL`, `NOT_FOUND`, `VIOLATED`, `ERROR`, and `SKIPPED` (the chapter has no text yet; never sent to the model, never a problem; decision 0915). For `must_not`, satisfied means the anti-pattern is absent.
 - **Confidence:** `HIGH`, `MEDIUM`, `LOW`. Confidence is lowered when no quote is found in the text.

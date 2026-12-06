@@ -3,6 +3,7 @@ package ie.stu.arbiter.book
 import ie.stu.arbiter.contracts.ContractWarning
 import ie.stu.arbiter.ingest.ChapterRef
 import ie.stu.arbiter.model.Contract
+import ie.stu.arbiter.model.ContractCategory
 import ie.stu.arbiter.model.ContractOrigin
 import ie.stu.arbiter.model.VerificationResult
 import ie.stu.arbiter.model.VerificationStatus
@@ -228,8 +229,10 @@ data class BookPart(
  * @property status the combined verdict.
  * @property note why, in a few words (`96,200 words`, `found in 2 but not in 4`).
  * @property placement where it applies (`in 2 and 4`), for placed contracts.
- * @property parts the chapters' shares, worst first where that helps.
+ * @property parts the chapters' shares, in reading order. A part's status is its share in the outcome: for
+ *   `in at most 1 chapter`, a chapter where it happens is VIOLATED when there are too many.
  * @property origin where it was written.
+ * @property category the category of a placed contract or of continuity; null for targets and finishing checks.
  */
 data class BookResult(
     val path: String,
@@ -239,6 +242,7 @@ data class BookResult(
     val placement: String? = null,
     val parts: List<BookPart> = emptyList(),
     val origin: ContractOrigin? = null,
+    val category: ContractCategory? = null,
 )
 
 /**

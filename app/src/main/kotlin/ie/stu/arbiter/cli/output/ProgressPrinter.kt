@@ -39,10 +39,11 @@ class ProgressPrinter(
                 total = event.contractCount
                 done = 0
                 asking = false
+                val counted = contracts(total, event.bookContracts)
                 when {
-                    verbose -> console.progress("$label ${where()}${Words.chapter(event.chapter)}: ${Words.count(total, "contract")}")
+                    verbose -> console.progress("$label ${where()}${Words.chapter(event.chapter)}: $counted")
                     console.live -> console.status(statusLine())
-                    total > 0 -> console.progress("$label ${where()}${event.chapter.displayName} (${Words.count(total, "contract")})")
+                    total > 0 -> console.progress("$label ${where()}${event.chapter.displayName} ($counted)")
                 }
             }
             is VerificationEvent.BatchStarted -> {
@@ -67,6 +68,13 @@ class ProgressPrinter(
             is VerificationEvent.Failed ->
                 if (verbose) console.error("${event.chapter.displayName} was not checked: ${event.error.message.orEmpty().trim()}")
         }
+    }
+
+    /** `11 contracts`, `11 contracts + 3 for the book`, or `3 for the book` (decision 1006). */
+    private fun contracts(total: Int, book: Int): String = when {
+        book == 0 -> Words.count(total, "contract")
+        total == book -> "$book for the book"
+        else -> "${Words.count(total - book, "contract")} + $book for the book"
     }
 
     private fun where(): String = chapters?.takeIf { it > 1 }?.let { "$position/$it: " } ?: ""
