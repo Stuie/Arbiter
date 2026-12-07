@@ -1,6 +1,6 @@
 # 1007. A `canon` category for established facts
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

@@ -1,6 +1,6 @@
 # 1002. How book files name chapters
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

@@ -1,6 +1,6 @@
 # Book contracts and references between chapters: plan
 
-- **Status:** Phases A, B and C are built on `v2` (decisions 1000–1011, all Proposed). Not done yet: the `carol-book` eval (B5, C6) and its write-up in `docs/eval/RESULTS.md`, the full-text baseline, and Phase D.
+- **Status:** Phases A, B and C are built on `v2` (decisions 1000–1011, accepted 2026-12-06). Not done yet: the `carol-book` eval (B5, C6) and its write-up in `docs/eval/RESULTS.md`, the full-text baseline, and Phase D.
 - **Revised** (2026-12-05) at the owner's suggestion: comparisons are checked in steps (notes from each chapter, then a decision over the notes), so the model never reads two chapters at once. This replaces the first draft's references, which sent the referenced chapters' full text.
 - **Branch:** `v2`. This supersedes the "cross-chapter continuity" item in [IMPROVEMENT_PLAN.md §9](IMPROVEMENT_PLAN.md#9-out-of-scope-for-this-round-designed-for-not-built) once accepted.
 - **Decisions:** the choices in §9 become records `1000`–`1099` (a new range: Book and cross-chapter contracts, BKC) as they are built, each with status Proposed.

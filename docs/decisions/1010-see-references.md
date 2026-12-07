@@ -1,6 +1,6 @@
 # 1010. `see` makes a chapter contract a two-round comparison
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

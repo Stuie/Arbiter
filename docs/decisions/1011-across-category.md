@@ -1,6 +1,6 @@
 # 1011. An `across` category in book files for comparisons over many chapters
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

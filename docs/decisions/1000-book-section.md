@@ -1,6 +1,6 @@
 # 1000. Book results get their own section of the report
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

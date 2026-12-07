@@ -1,6 +1,6 @@
 # 1001. Book contracts live in contract files marked `book: true`
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

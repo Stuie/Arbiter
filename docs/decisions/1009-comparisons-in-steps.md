@@ -1,6 +1,6 @@
 # 1009. Comparisons run in steps: split, notes, decide, confirm
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

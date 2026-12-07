@@ -1,6 +1,6 @@
 # 1004. Arbiter counts; the model never does
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

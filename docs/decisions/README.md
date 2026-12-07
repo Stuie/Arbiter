@@ -144,15 +144,15 @@ What this makes easier or harder; what to revisit.
 | [0913](0913-two-eval-expectations-widened.md) | Two eval expectations widened to accept partial | FIX | Proposed |
 | [0914](0914-quieter-coloured-output.md) | Quieter, coloured text output, and a watch view that shows what changed | FIX | Proposed |
 | [0915](0915-skipped-unwritten-chapters.md) | Contracts of an unwritten chapter are SKIPPED, not sent to the model | FIX | Proposed |
-| [1000](1000-book-section.md) | Book results get their own section of the report | BKC | Proposed |
-| [1001](1001-book-files.md) | Book contracts live in contract files marked `book: true` | BKC | Proposed |
-| [1002](1002-chapter-selections.md) | How book files name chapters | BKC | Proposed |
-| [1003](1003-placement-grammar.md) | Placement grammar | BKC | Proposed |
-| [1004](1004-arbiter-counts.md) | Arbiter counts; the model never does | BKC | Proposed |
-| [1005](1005-final-runs.md) | Minimums are progress while drafting; `--final` makes them requirements | BKC | Proposed |
-| [1006](1006-placement-checked-per-chapter.md) | Book contracts are checked one chapter at a time, then combined | BKC | Proposed |
-| [1007](1007-canon-category.md) | A `canon` category for established facts | BKC | Proposed |
-| [1008](1008-continuity-opt-in.md) | Continuity from `state_after` is opt-in and uses the canon question | BKC | Proposed |
-| [1009](1009-comparisons-in-steps.md) | Comparisons run in steps: split, notes, decide, confirm | BKC | Proposed |
-| [1010](1010-see-references.md) | `see` makes a chapter contract a two-round comparison | BKC | Proposed |
-| [1011](1011-across-category.md) | An `across` category in book files for comparisons over many chapters | BKC | Proposed |
+| [1000](1000-book-section.md) | Book results get their own section of the report | BKC | Accepted |
+| [1001](1001-book-files.md) | Book contracts live in contract files marked `book: true` | BKC | Accepted |
+| [1002](1002-chapter-selections.md) | How book files name chapters | BKC | Accepted |
+| [1003](1003-placement-grammar.md) | Placement grammar | BKC | Accepted |
+| [1004](1004-arbiter-counts.md) | Arbiter counts; the model never does | BKC | Accepted |
+| [1005](1005-final-runs.md) | Minimums are progress while drafting; `--final` makes them requirements | BKC | Accepted |
+| [1006](1006-placement-checked-per-chapter.md) | Book contracts are checked one chapter at a time, then combined | BKC | Accepted |
+| [1007](1007-canon-category.md) | A `canon` category for established facts | BKC | Accepted |
+| [1008](1008-continuity-opt-in.md) | Continuity from `state_after` is opt-in and uses the canon question | BKC | Accepted |
+| [1009](1009-comparisons-in-steps.md) | Comparisons run in steps: split, notes, decide, confirm | BKC | Accepted |
+| [1010](1010-see-references.md) | `see` makes a chapter contract a two-round comparison | BKC | Accepted |
+| [1011](1011-across-category.md) | An `across` category in book files for comparisons over many chapters | BKC | Accepted |

@@ -1,6 +1,6 @@
 # 1008. Continuity from `state_after` is opt-in and uses the canon question
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

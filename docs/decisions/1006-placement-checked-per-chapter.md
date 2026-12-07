@@ -1,6 +1,6 @@
 # 1006. Book contracts are checked one chapter at a time, then combined
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 

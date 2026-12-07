@@ -1,6 +1,6 @@
 # 1005. Minimums are progress while drafting; `--final` makes them requirements
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-05
 - Workstream: BKC
 
