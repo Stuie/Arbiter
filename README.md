@@ -20,7 +20,7 @@ It works with:
 
 ## What you need
 
-- **Java 21** or newer.
+- **Java 21** or newer, to build Arbiter.
 - **Ollama**, with the `gpt-oss:20b` model: install Ollama, then run `ollama pull gpt-oss:20b` once. The model is a download of about 14 GB and runs best with 16 GB or more of graphics or unified memory. A cloud model works instead; see [Backends](docs/USER_GUIDE.md#backends).
 - **Arbiter itself:** build it once from this folder:
 
@@ -28,7 +28,7 @@ It works with:
   ./gradlew build
   ```
 
-  This produces `app/build/libs/arbiter.jar`. Run it with `java -jar app/build/libs/arbiter.jar <command>`. The [user guide](docs/USER_GUIDE.md#a-shorter-command) shows how to make that just `arbiter <command>`, as written below.
+  This produces `app/build/libs/arbiter.jar`. Run it with `java -jar app/build/libs/arbiter.jar <command>`. To install it as a plain `arbiter` command, as written below, build a bundle with its own Java (`./gradlew :app:bundle`): the [user guide](docs/USER_GUIDE.md#a-shorter-command) shows how.
 
 ## Quick start
 

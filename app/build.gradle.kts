@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlinPluginSerialization)
     application
     alias(libs.plugins.shadow)
+    // Per-platform bundles with their own Java runtime: `bundle`, `bundleAll` (decision 0106)
+    id("buildsrc.convention.arbiter-bundles")
 }
 
 dependencies {
@@ -43,45 +45,4 @@ tasks.shadowJar {
             "Enable-Native-Access" to "ALL-UNNAMED",
         )
     }
-}
-
-// Native executable with bundled JRE
-tasks.register<Exec>("jpackage") {
-    dependsOn("shadowJar")
-
-    val inputDir = layout.buildDirectory.dir("libs")
-    val outputDir = layout.buildDirectory.dir("dist")
-    val appVersion = project.version.toString()
-
-    doFirst {
-        // Clean previous output - delete the arbiter subdirectory
-        // jpackage creates read-only files, so we need to make them writable first
-        val arbiterDir = outputDir.get().asFile.resolve("arbiter")
-        if (arbiterDir.exists()) {
-            arbiterDir.walkBottomUp().forEach { file ->
-                file.setWritable(true)
-            }
-            arbiterDir.deleteRecursively()
-        }
-    }
-
-    val isWindows = System.getProperty("os.name").lowercase().contains("windows") ||
-            System.getProperty("os.name").lowercase().contains("cygwin")
-
-    val args = mutableListOf(
-        "jpackage",
-        "--input", inputDir.get().asFile.absolutePath,
-        "--main-jar", "arbiter.jar",
-        "--name", "arbiter",
-        "--app-version", appVersion,
-        "--dest", outputDir.get().asFile.absolutePath,
-        "--type", "app-image"
-    )
-
-    // On Windows, create a console application (not GUI)
-    if (isWindows) {
-        args.add("--win-console")
-    }
-
-    commandLine(args)
 }

@@ -44,7 +44,7 @@ What this makes easier or harder; what to revisit.
 ## Index
 
 <!-- Rebuilt by the CLI/docs workstream from each record's title, workstream and status line. -->
-110 records.
+111 records.
 
 | # | Title | Workstream | Status |
 |---|-------|------------|--------|
@@ -68,6 +68,7 @@ What this makes easier or harder; what to revisit.
 | [0103](0103-chapter-text-and-ids.md) | Chapter text, section and id invariants | FND | Proposed |
 | [0104](0104-error-semantics.md) | Error semantics across sources, contracts, LLM and verifier | FND | Proposed |
 | [0105](0105-project-config-parsing.md) | arbiter.yaml parsing and validation rules | FND | Proposed |
+| [0106](0106-bundles-with-their-own-runtime.md) | Bundles: Arbiter with its own Java runtime, one archive per platform | FND | Proposed |
 | [0200](0200-neo-library-reading.md) | Reading Neo libraries: format as confirmed in Neo's source, screenplays refused | ING | Proposed |
 | [0201](0201-ingest-pipeline-and-rendering.md) | Ingest pipeline: blocks, rule semantics, note anchors and rendering | ING | Proposed |
 | [0202](0202-ingest-presets.md) | Ingest presets | ING | Proposed |

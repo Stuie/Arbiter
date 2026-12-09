@@ -21,7 +21,7 @@ This guide covers everything Arbiter can do. The [README](../README.md) is the s
 
 ### What you need
 
-1. **Java 21 or newer.** Check with `java -version`.
+1. **Java 21 or newer**, to build Arbiter. Check with `java -version`. A [bundle](#a-shorter-command) runs without it.
 2. **A model.** By default Arbiter uses `gpt-oss:20b` running in [Ollama](https://ollama.com) on your own computer:
    - install Ollama and start it (the desktop app starts it for you; otherwise run `ollama serve`);
    - download the model once with `ollama pull gpt-oss:20b`.
@@ -31,7 +31,40 @@ This guide covers everything Arbiter can do. The [README](../README.md) is the s
 
 ### A shorter command
 
-The guide writes `arbiter <command>`. Without a shortcut that is `java -jar /path/to/arbiter.jar <command>`. To make `arbiter` work:
+The guide writes `arbiter <command>`. Without a shortcut that is `java -jar /path/to/arbiter.jar <command>`. There are two ways to make `arbiter` work.
+
+#### Install a bundle
+
+A bundle is Arbiter with its own Java, so it runs on a computer without Java installed. Build the one for your computer from the Arbiter folder:
+
+```
+./gradlew :app:bundle          # on Windows: gradlew.bat :app:bundle
+```
+
+The first build downloads about 80 MB of Java files. The bundle is in `app/build/bundles/`, named for its version and platform: `arbiter-0.2.0-windows-x64.zip`, `arbiter-0.2.0-macos-arm64.tar.gz` (Apple silicon), `arbiter-0.2.0-macos-x64.tar.gz` (Intel), `arbiter-0.2.0-linux-x64.tar.gz` and so on.
+
+- **Windows:** open the `.zip` and copy the folder inside it to `%LOCALAPPDATA%\Programs`, renamed `arbiter`. Then put that folder on your PATH. In PowerShell:
+
+  ```powershell
+  $dir = "$env:LOCALAPPDATA\Programs\arbiter"
+  [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$dir", "User")
+  ```
+
+  Open a new terminal and run `arbiter --version`.
+- **macOS and Linux:** unpack the bundle into `~/.local/opt/arbiter` and link its launcher into `~/.local/bin`. Use your platform's file name in place of `macos-arm64`:
+
+  ```bash
+  mkdir -p ~/.local/opt ~/.local/bin
+  tar -xzf app/build/bundles/arbiter-0.2.0-macos-arm64.tar.gz -C ~/.local/opt
+  rm -rf ~/.local/opt/arbiter && mv ~/.local/opt/arbiter-0.2.0-macos-arm64 ~/.local/opt/arbiter
+  ln -sf ~/.local/opt/arbiter/bin/arbiter ~/.local/bin/arbiter
+  ```
+
+  Most Linux systems already have `~/.local/bin` on the PATH. On macOS, add it once with `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc`, then open a new terminal and run `arbiter --version`.
+
+To update Arbiter, build the new bundle and replace the `arbiter` folder with it in the same way.
+
+#### Or use Java you have installed
 
 - **macOS and Linux** (bash or zsh): add this line to `~/.bashrc` or `~/.zshrc`, then open a new terminal:
 

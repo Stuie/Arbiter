@@ -40,7 +40,7 @@ The current stack, from the catalog:
 
 **Build outputs:**
 - `./gradlew build` compiles, runs all tests and builds the fat jar **`app/build/libs/arbiter.jar`**. The Shadow task sets an empty classifier and version, `Main-Class` `ie.stu.arbiter.cli.AppKt`, `Implementation-Version` (shown by `arbiter --version`) and `Enable-Native-Access: ALL-UNNAMED`.
-- A `jpackage` task in `app` builds a native installer from the jar.
+- The `arbiter-bundles` convention plugin (decision 0106) adds `bundle`, `bundleAll` and `bundle<Platform>` to `app`. They build per-platform archives in `app/build/bundles/`, each holding the fat jar and a Java runtime that jlink links from pinned Temurin jmods. The Windows bundle is a jpackage app image with `arbiter.exe`.
 
 ## Operational Guidelines
 

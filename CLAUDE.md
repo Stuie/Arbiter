@@ -21,7 +21,7 @@ Writers' documentation: [README.md](README.md) and [docs/USER_GUIDE.md](docs/USE
 
 ## Technical stack
 
-- Kotlin 2.2 on the JVM, toolchain 21. Gradle with the Kotlin DSL, a version catalog (`gradle/libs.versions.toml`) and a convention plugin (`buildSrc`).
+- Kotlin 2.2 on the JVM, toolchain 21. Gradle with the Kotlin DSL, a version catalog (`gradle/libs.versions.toml`) and convention plugins in `buildSrc` (`kotlin-jvm`, and `arbiter-bundles` for the per-platform bundles).
 - kotlinx-serialization (JSON), kotlinx-coroutines (`Flow` for progress and watch events), kaml (YAML), Ktor client CIO (HTTP), jsoup (Neo HTML and `.docx` XML).
 - Clikt 5 (with Mordant) for the CLI. The Shadow plugin builds one fat jar.
 
@@ -105,10 +105,14 @@ docs/                              USER_GUIDE.md, decisions/, plan/
 
 ```bash
 ./gradlew build                    # compile, all tests, and the fat jar
+./gradlew :app:bundle              # this machine's bundle: Arbiter with its own Java runtime (decision 0106)
+./gradlew :app:bundleAll           # every bundle this machine can build (the Windows one only on Windows x64)
 ./gradlew :app:test                # CLI tests only
 ./gradlew :arbiter-core:test       # core tests only
 java -jar app/build/libs/arbiter.jar --help
 ```
+
+Bundles are archives in `app/build/bundles/` (`arbiter-<version>-<platform>.tar.gz`, `.zip` for Windows). Their first build downloads checked Temurin jmods, about 80 MB per platform, into `~/.gradle/caches/arbiter-bundles/`; `./gradlew build` builds no bundle and downloads nothing.
 
 The fat jar is **`app/build/libs/arbiter.jar`** (`./gradlew :app:shadowJar`). Try it on an eval case:
 
