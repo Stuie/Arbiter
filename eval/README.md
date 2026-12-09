@@ -14,8 +14,10 @@ The corpus never calls a model by itself. `./gradlew test` checks the corpus fil
 | `pride-ch01` | *Pride and Prejudice*, Ch. 1 | Markdown checklist | Dialogue-heavy prose and craft contracts. |
 | `pride-ch01-altered` | Ch. 1 with five documented factual edits | Same file as `pride-ch01` | Defeats memorization: a model that answers from recall gets the altered contracts wrong. |
 | `macbeth-1-3` | *Macbeth*, Act I Scene 3 | YAML | Verse drama as plain text (`chapter.txt`). |
+| `carol-book` | *A Christmas Carol*, all five staves in one Markdown manuscript (about 28,500 words) | YAML per stave + a Markdown book file | A **book case**: placed book contracts of every kind, canon, continuity, targets, `--final`, and comparisons in steps (`see` and `across`). Three placements fail by design. |
+| `carol-book-altered` | The same, with seven planted edits | Same files as `carol-book` | A planted failure for each placement kind, canon, continuity, `across` and `see` that `carol-book` passes. |
 
-Each case has 10–15 contracts. They cover these kinds of check, each identified by a tag (see below):
+Each chapter case has 10–15 contracts. They cover these kinds of check, each identified by a tag (see below):
 - the first paragraph (`opening`);
 - the end of the chapter (`ending`);
 - events from other chapters, expected `not_found` (`trap`);
@@ -25,7 +27,7 @@ Each case has 10–15 contracts. They cover these kinds of check, each identifie
 
 ## Layout of a case
 
-Every case folder is an ordinary Arbiter project. Running `arbiter verify` inside it verifies its chapter.
+Every case folder is an ordinary Arbiter project. Running `arbiter verify` inside it verifies its chapter (a book case: every chapter, then the Book section).
 
 ```
 eval/corpus/<case>/
@@ -47,9 +49,11 @@ description: >-
 tags: [prose, short, markdown-contracts]
 chapter: "1"                    # which chapter of the source to verify: an id, an order number or a title
 expected: expected.yaml         # optional; this is the default
+book: false                     # optional; true for a book case (see "Book cases")
+final: false                    # optional; book cases only: the Book section as with `arbiter verify --final`
 ```
 
-Unknown keys are errors. `chapter` may be omitted only when the source has exactly one chapter. A single-file source has one chapter, with order 1.
+Unknown keys are errors. `chapter` may be omitted only when the source has exactly one chapter. A single-file source has one chapter, with order 1. A book case takes no `chapter`.
 
 ### `expected.yaml`
 
@@ -84,8 +88,14 @@ Tag vocabulary:
 | `outline` | Neo: an outline-card contract | |
 | `placeholder` | Neo: about placeholder marks | |
 | `altered` | `pride-ch01-altered`: an edited fact | Its verdict differs from `pride-ch01`'s |
+| `lure` | Book cases: text that tempts a problem where there is none | Preferred `satisfied` |
+| `each`, `somewhere`, `first-in`, `at-least`, `at-most`, `every` | Book cases: the placement of the book contract, on the Book-section result and its shares | |
+| `fails-by-design` | Book cases: a placement the unaltered text does not meet | A `book/` key, preferred `not_found` |
+| `target`, `final` | Book cases: a target or a `--final` check (Arbiter counts these; no model) | |
+| `see`, `across` | Book cases: a comparison decided in steps | |
+| `planted` | `carol-book-altered`: a result an edit changed | Its verdict differs from `carol-book`'s, and it quotes the planted text |
 
-Each case must carry `opening`, `ending`, `trap`, `must-not-present`, `must-not-absent` and `craft`.
+Each chapter case must carry `opening`, `ending`, `trap`, `must-not-present`, `must-not-absent` and `craft`. Each book case must carry every placement tag, `fails-by-design`, `target`, `final`, `see`, `across`, `trap`, `lure`, `ending` and `must-not-absent`.
 
 ### Contract paths
 
@@ -93,6 +103,27 @@ Each case must carry `opening`, `ending`, `trap`, `must-not-present`, `must-not-
 - **YAML.** Map keys join with `.`, and list items are written `[i]`, counting from 0. A list item that is a one-key map gets `[i].key`, as in `must_achieve[0].pacing`. Top-level `chapter:` is not a contract.
 - **Markdown checklist.** A `## Heading` names the category. Each top-level bullet is item `[i]` of that category, and a `key:` prefix makes it `[i].key`. Nested bullets are detail of their parent and get no path of their own. Avoid other colons near the start of an item.
 - **Neo outline cards.** The chapter card is `outline.chapter`. A section card is `outline.<section id>`.
+
+## Book cases
+
+A book case (`book: true`, decision 0707) checks a whole manuscript as `arbiter verify --final` does in its folder: every chapter with its own contracts and its share of the book file's contracts, the comparisons in steps (`see` and `across`), then the Book section.
+
+Every key in its `expected.yaml` is scoped:
+
+```yaml
+"book/must_occur[3]": violated           # a result of the Book section, under the book file's path
+"book/targets.words": satisfied          # targets, final checks (final.written) and book/continuity too
+"3/must_occur[2]": not_found             # chapter 3's own contract
+"3/book.must_occur[3]": violated         # chapter 3's share of book contract must_occur[3]
+"2/continuity.state_after.scrooge.expects": violated   # chapter 1's state_after, checked in chapter 2
+```
+
+- The scope before the `/` is `book` or a chapter: its order number, id or title.
+- **Every result has an entry**: each chapter's own contracts, each share of every book contract, and every Book-section result. The runner warns about a result without an entry, and the tests fail on it.
+- Quotes and absent words are checked against the scope's chapter, or the whole manuscript for `book/`.
+- A failed Book-section trial lists each chapter's share in the report.
+
+`EvalCorpusIntegrationTest` runs each book case through the real sources and facade with oracles: every chapter contract and comparison gets its preferred expected verdict. Every trial must then pass. So a Book-section verdict that does not follow from the shares, or a target the text does not meet, fails the build.
 
 ## Scoring
 
@@ -109,9 +140,11 @@ The report contains:
 - the `ERROR` count;
 - the evidence-verified rate, both per quote and per verdict that needs a quote;
 - timing, LLM calls and tokens;
-- with `--repeat N`, the agreement rate between runs and every contract whose status changed between runs.
+- with `--repeat N`, the agreement rate between runs and every contract whose status changed between runs;
+- for comparisons decided in steps, what confirmation changed: problems it dismissed, false alarms and caught problems before and after it;
+- when possible problems were read a second time (decision 0504; on unless `--no-recheck`): how many verdicts were read again, how many needed a third reading, and the pass count with first readings alone against the reported verdicts, with the trials fixed and broken. Each trial keeps its `readings`. Book-section results are combined from the reported shares, so they count as reported in both totals.
 
-Text and JSON renderings are produced by `EvalReportFormat`. The JSON schema is `EvalReport` (decision 0702).
+Text and JSON renderings are produced by `EvalReportFormat`. The JSON schema is `EvalReport` (decisions 0702, 0707 and 0504; schema version 2).
 
 ## Running
 
@@ -132,19 +165,19 @@ Evals ignore the verification cache, because they measure the model, not the cac
 
 ```kotlin
 val cases = EvalCorpus.loadAll(Path.of("eval/corpus"))               // or loadAll(dir, listOf("alice-ch01"))
-val report = EvalRunner(verifier).runToReport(cases, EvalOptions(repeat = 2), corpus = "eval/corpus")
+val report = EvalRunner(verifier, llm = client).runToReport(cases, EvalOptions(repeat = 2), corpus = "eval/corpus")
 println(EvalReportFormat.text(report))
 Files.writeString(out, EvalReportFormat.json(report))
 ```
 
-`EvalRunner.run(...)` returns a `Flow<EvalEvent>` for progress. If the backend becomes unreachable, the run stops and the report gives the reason in `aborted`.
+`llm` is the client behind `verifier`; book cases need it for their comparisons, and fail without it. `EvalRunner.run(...)` returns a `Flow<EvalEvent>` for progress. If the backend becomes unreachable, the run stops and the report gives the reason in `aborted`.
 
 ## Adding a case
 
 1. **Pick a public-domain text.** Download the plain-text UTF-8 edition from Project Gutenberg or an official mirror into a temporary folder outside the repository.
 2. **Extract only the chapter or scene.** Strip every header, footer and licence line, and every illustration marker. Unwrap paragraphs onto single lines with a blank line between them, and normalise line endings to LF. Keep the original punctuation. Write a scene break as `* * *` on its own line. Do not add a chapter heading. Record in `SOURCE.md` exactly what you changed (decision 0703).
 3. **Write the project files.** `arbiter.yaml` names the source and a `contracts/` directory. Each contract file declares `chapter: <selector>`, matching `case.yaml`.
-4. **Write 10–15 contracts** that cover every required tag. Write `expected.yaml`, with `why`, `quote` and `absent` wherever they apply.
+4. **Write 10–15 contracts** that cover every required tag (a book case: as many as its placements need, and an entry for every result). Write `expected.yaml`, with `why`, `quote` and `absent` wherever they apply.
 5. **Run `./gradlew :arbiter-core:test --tests 'ie.stu.arbiter.eval.*'`.** `EvalCorpusTest` checks the case: the layout, the tags, that the expected paths equal the contract paths, that quotes are present and absent words are not, and that the chapter text is clean. After integration, `EvalCorpusIntegrationTest` also loads the case through the real sources.
 6. **Update `EvalCorpusTest`'s list of case names** and this README.
 

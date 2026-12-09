@@ -1,0 +1,16 @@
+# Contracts for A Christmas Carol, Stave III: The Second of the Three Spirits.
+chapter: 3
+
+must_occur:
+  - "Bob Cratchit proposes a toast to Mr. Scrooge as the Founder of the Feast, and Mrs. Cratchit objects"
+  - "At his nephew's party the guests play a guessing game whose answer turns out to be Scrooge"
+  - "The Ghost of Christmas Present takes Scrooge to Mr. Fezziwig's warehouse"
+
+must_not:
+  - "The Ghost of Christmas Present tells Scrooge for certain that Tiny Tim will live"
+
+# Carried into Stave IV as continuity facts.
+state_after:
+  scrooge:
+    bell: "The bell has struck twelve and the Ghost of Christmas Present is gone"
+    phantom: "A hooded Phantom is coming towards Scrooge"

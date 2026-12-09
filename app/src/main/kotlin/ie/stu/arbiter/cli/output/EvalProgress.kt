@@ -19,7 +19,8 @@ class EvalProgress(private val console: Console) {
             is EvalEvent.RunStarted ->
                 console.progress(
                     "${event.case}" + (if (event.repeat > 1) " (run ${event.run}/${event.repeat})" else "") +
-                        ": ${event.chapter.displayName}, ${Words.count(event.contracts, "contract")}",
+                        ": " + (event.chapter?.displayName ?: Words.count(event.chapters.size, "chapter")) +
+                        ", ${Words.count(event.contracts, "contract")}",
                 )
             is EvalEvent.Verification -> if (console.live || console.verbose) verification.on(event.event)
             is EvalEvent.RunFinished -> {

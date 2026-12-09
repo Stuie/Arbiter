@@ -1,0 +1,8 @@
+# Arbiter project for the eval case carol-book (metadata in case.yaml, verdicts in expected.yaml).
+source:
+  type: markdown
+  path: manuscript.md
+  split: heading1
+
+contracts:
+  dir: contracts

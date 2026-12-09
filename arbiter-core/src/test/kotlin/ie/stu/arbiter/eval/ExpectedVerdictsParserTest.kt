@@ -102,4 +102,45 @@ class ExpectedVerdictsParserTest {
         assertEquals(SATISFIED, ExpectedVerdictsParser.parseStatus("SATISFIED"))
         assertNull(ExpectedVerdictsParser.parseStatus("met"))
     }
+
+    @Test
+    fun `book cases scope every key`() {
+        val verdicts = ExpectedVerdictsParser.parse(
+            """
+            "Book/canon[0]": violated
+            "3/must_occur[1]": satisfied
+            "stave-iv/book.canon[0]":
+              expect: [satisfied, partial]
+              tags: [lure]
+            "book/targets.words": satisfied
+            """.trimIndent(),
+            scoped = true,
+        )
+
+        assertEquals(listOf("book", "3", "stave-iv", "book"), verdicts.map { it.scope })
+        assertEquals(listOf("canon[0]", "must_occur[1]", "book.canon[0]", "targets.words"), verdicts.map { it.path.value })
+        assertEquals(listOf("book/canon[0]", "3/must_occur[1]", "stave-iv/book.canon[0]", "book/targets.words"), verdicts.map { it.key })
+        assertTrue(verdicts[0].isBookScope && !verdicts[1].isBookScope)
+        assertEquals(listOf("lure"), verdicts[2].tags)
+        assertEquals(3, verdicts[2].line)
+    }
+
+    @Test
+    fun `a book case's key needs a scope and a path, once`() {
+        for (key in listOf("must_occur[0]", "/must_occur[0]", "3/")) {
+            val e = assertFailsWith<ConfigException> { ExpectedVerdictsParser.parse("\"$key\": satisfied\n", scoped = true) }
+            assertTrue("needs a scope in a book case" in e.message!!, e.message)
+        }
+        val twice = assertFailsWith<ConfigException> {
+            ExpectedVerdictsParser.parse("\"book/canon[0]\": satisfied\n\"BOOK/canon[0]\": violated\n", scoped = true)
+        }
+        assertTrue("'book/canon[0]' is listed twice" in twice.message!!, twice.message)
+    }
+
+    @Test
+    fun `a chapter case's verdicts have no scope`() {
+        val verdict = ExpectedVerdictsParser.parse("\"must_occur[0]\": satisfied\n").single()
+        assertNull(verdict.scope)
+        assertEquals("must_occur[0]", verdict.key)
+    }
 }

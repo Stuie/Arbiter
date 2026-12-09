@@ -22,8 +22,13 @@ sealed interface VerificationEvent {
      */
     data class Started(override val chapter: ChapterRef, val contractCount: Int, val bookContracts: Int = 0) : VerificationEvent
 
-    /** An LLM call is about to be made for [contracts] (one path for SINGLE strategy or a retry). */
-    data class BatchStarted(override val chapter: ChapterRef, val contracts: List<ContractPath>) : VerificationEvent
+    /**
+     * An LLM call is about to be made for [contracts] (one path for SINGLE strategy or a retry).
+     *
+     * @property reading 1 for the first reading; 2 when problem verdicts are read again, 3 when the first two
+     *   readings disagreed (decision 0504).
+     */
+    data class BatchStarted(override val chapter: ChapterRef, val contracts: List<ContractPath>, val reading: Int = 1) : VerificationEvent
 
     /**
      * A contract has its result (from the cache, the model, or an error).

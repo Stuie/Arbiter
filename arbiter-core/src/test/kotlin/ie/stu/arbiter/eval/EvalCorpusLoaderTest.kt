@@ -148,4 +148,29 @@ class EvalCorpusLoaderTest {
         Files.write(dir.resolve("expected.yaml"), byteArrayOf(0x22, 0x61, 0x22, 0x3A, 0x20, 0xE9.toByte(), 0x0A))
         assertFailsWith<ie.stu.arbiter.FileReadException> { EvalCorpus.load(dir) }
     }
+
+    @Test
+    fun `a book case scopes its expected verdicts and takes no chapter`() {
+        val dir = writeCase(
+            "book-case",
+            manifest = "name: book-case\nbook: true\nfinal: true\n",
+            config = "source:\n  type: markdown\n  path: manuscript.md\n  split: heading1\n",
+            expected = "\"book/canon[0]\": satisfied\n\"2/must_occur[0]\": not_found\n",
+        )
+        val case = EvalCorpus.load(dir)
+        assertTrue(case.manifest.book && case.manifest.final)
+        assertEquals(listOf("book/canon[0]", "2/must_occur[0]"), case.expected.map { it.key })
+        assertEquals("2/must_occur[0]", case.expectationForKey("2/must_occur[0]")?.key)
+        assertEquals(null, case.expectationFor(ie.stu.arbiter.model.ContractPath("must_occur[0]")), "a scoped verdict is not a chapter case's")
+
+        writeCase("with-chapter", manifest = "book: true\nchapter: \"1\"\n", expected = "\"book/canon[0]\": satisfied\n")
+        val e = assertFailsWith<ConfigException> { EvalCorpus.load(corpus.resolve("with-chapter")) }
+        assertTrue("takes no 'chapter:'" in e.message!!, e.message)
+
+        writeCase("unscoped", manifest = "book: true\n", expected = "\"canon[0]\": satisfied\n")
+        assertTrue("needs a scope" in assertFailsWith<ConfigException> { EvalCorpus.load(corpus.resolve("unscoped")) }.message!!)
+
+        writeCase("final-alone", manifest = "chapter: \"1\"\nfinal: true\n")
+        assertTrue("only to book cases" in assertFailsWith<ConfigException> { EvalCorpus.load(corpus.resolve("final-alone")) }.message!!)
+    }
 }

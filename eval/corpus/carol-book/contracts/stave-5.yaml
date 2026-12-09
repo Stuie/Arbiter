@@ -1,0 +1,18 @@
+# Contracts for A Christmas Carol, Stave V: The End of It.
+chapter: 5
+
+must_occur:
+  - "Scrooge has the boy buy the prize turkey and sends it to Bob Cratchit's house"
+  # Compared in steps (decision 1010): the source stave is noted first, then this one with those notes.
+  - text: "Scrooge keeps the vow he made to the Spirit beside the grave: to honour Christmas and live by the lessons of all three Spirits"
+    see: 4
+  - text: "The gentleman Scrooge meets in the street is described as he was when he called at the counting-house"
+    see: 1
+
+must_not:
+  - "Scrooge refuses his nephew's invitation to dinner"
+
+state_after:
+  scrooge:
+    salary: "Scrooge has promised to raise Bob Cratchit's salary"
+    tim: "Tiny Tim did not die, and Scrooge became a second father to him"

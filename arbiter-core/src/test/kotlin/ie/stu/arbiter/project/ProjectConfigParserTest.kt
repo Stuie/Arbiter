@@ -323,7 +323,7 @@ class ProjectConfigParserTest {
             """
             source: {type: file, path: x}
             llm: {temperature: 0.3, seed: 7, context_tokens: 32768, reasoning: high}
-            verify: {strategy: single, max_batch: 4}
+            verify: {strategy: single, max_batch: 4, recheck: false}
             cache: {enabled: false}
             """.trimIndent()
         )
@@ -332,6 +332,8 @@ class ProjectConfigParserTest {
 
         assertEquals(VerificationStrategy.SINGLE, options.strategy)
         assertEquals(4, options.maxBatchSize)
+        assertFalse(options.recheck)
+        assertTrue(ProjectConfigParser.parse("source: {type: file, path: x}").toVerifyOptions().recheck, "second readings are on by default")
         assertFalse(options.useCache)
         assertEquals(ReasoningEffort.HIGH, options.reasoning)
         assertFalse(options.reasoningOff)

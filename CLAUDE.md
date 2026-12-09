@@ -80,7 +80,8 @@ docs/                              USER_GUIDE.md, decisions/, plan/
    3. reuses cached results where the policy allows;
    4. batches the rest by category tier (`BatchPlanner`);
    5. builds the prompt (`PromptBuilder`, prompt v2), calls the model with a JSON schema, parses the reply (`ResponseParser`), and locates every quote in the text (`EvidenceVerifier` with `TolerantQuoteLocator`);
-   6. emits `Completed` with a `ChapterVerificationReport`.
+   6. reads each PARTIAL or VIOLATED verdict again at the next seed, and a third time when the two disagree (`Readings`, `verify.recheck`, decision 0504);
+   7. emits `Completed` with a `ChapterVerificationReport`.
 4. The CLI prints progress to stderr and the report (text or JSON) to stdout, and exits 0/1/2/3 (decisions 0009, 0853). Text output is coloured on a terminal (`--color`, `Style`, decision 0914).
 
 ### Contract model

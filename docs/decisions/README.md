@@ -44,7 +44,7 @@ What this makes easier or harder; what to revisit.
 ## Index
 
 <!-- Rebuilt by the CLI/docs workstream from each record's title, workstream and status line. -->
-96 records.
+110 records.
 
 | # | Title | Workstream | Status |
 |---|-------|------------|--------|
@@ -99,6 +99,7 @@ What this makes easier or harder; what to revisit.
 | [0501](0501-prompt-v2-and-reply-format.md) | Prompt v2 and the reply format | VER | Proposed |
 | [0502](0502-evidence-verification.md) | Evidence verification and confidence downgrade | VER | Proposed |
 | [0503](0503-cache-v2-implementation.md) | Cache v2: file format, saving, pruning and policy details | VER | Proposed |
+| [0504](0504-second-readings-of-problem-verdicts.md) | Partial and violated verdicts are read a second time, and a third when the two disagree | VER | Proposed |
 | [0600](0600-watcher-api.md) | Watcher API: `FileWatcher` emits `FileChanges` with an explicit rescan signal | WCH | Proposed |
 | [0601](0601-debounce-and-coalescing.md) | Debouncing and coalescing rules | WCH | Proposed |
 | [0602](0602-native-watch-registration.md) | Native watcher: registration strategy and failure handling | WCH | Proposed |
@@ -111,6 +112,7 @@ What this makes easier or harder; what to revisit.
 | [0704](0704-synthetic-neo-fixture.md) | Design of the synthetic Neo library fixture | EVL | Proposed |
 | [0705](0705-altered-pride-and-prejudice.md) | The altered Pride and Prejudice chapter | EVL | Proposed |
 | [0706](0706-eval-stand-ins-and-source-seam.md) | Running the eval before ING and CON are merged | EVL | Proposed |
+| [0707](0707-book-cases-in-the-eval.md) | Book cases in the eval: scoped verdicts, every share scored, comparisons measured | EVL | Proposed |
 | [0800](0800-phase-1-stand-ins-removed.md) | Phase 1 stand-ins are removed; three Phase 1 pieces stay on purpose | INT | Proposed |
 | [0801](0801-short-wrapped-quotes-not-searched.md) | A quote that is only a few characters inside quotation marks is not searched | INT | Proposed |
 | [0802](0802-project-discovery-and-legacy-synthesis.md) | How a project is found, and how legacy layouts become projects | INT | Proposed |

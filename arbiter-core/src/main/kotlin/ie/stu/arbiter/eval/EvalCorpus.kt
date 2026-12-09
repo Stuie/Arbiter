@@ -100,10 +100,19 @@ object EvalCorpus {
                 manifestFile.toString(),
             )
         }
+        if (manifest.book && manifest.chapter != null) {
+            throw ConfigException(
+                "$manifestFile: a book case verifies every chapter, so it takes no 'chapter:'",
+                manifestFile.toString(),
+            )
+        }
+        if (manifest.final && !manifest.book) {
+            throw ConfigException("$manifestFile: 'final' applies only to book cases ('book: true')", manifestFile.toString())
+        }
         val configFile = dir.resolve(ProjectConfig.FILE_NAME)
         val config = ProjectConfigParser.parse(read(configFile, "project config"), configFile.toString())
         val expectedFile = dir.resolve(manifest.expected).normalize()
-        val expected = ExpectedVerdictsParser.parse(read(expectedFile, "expected verdicts"), expectedFile.toString())
+        val expected = ExpectedVerdictsParser.parse(read(expectedFile, "expected verdicts"), expectedFile.toString(), scoped = manifest.book)
         if (expected.isEmpty()) {
             throw ConfigException("$expectedFile lists no expected verdicts", expectedFile.toString())
         }

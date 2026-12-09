@@ -34,7 +34,10 @@ import java.time.Clock
  *    ([ResponseParser]); a reply cut off at the output limit is retried once with twice the budget;
  * 4. checks each answer's evidence ([EvidenceVerifier]), saves the cache, then emits `ContractVerified`; contracts
  *    a batch reply left out (or answered unusably) are retried once on their own;
- * 5. turns every per-contract failure into an ERROR result (never a fake NOT_FOUND), and ends with `Completed`, or
+ * 5. with `VerifyOptions.recheck`, holds back each PARTIAL or VIOLATED verdict, including a
+ *    cached one that never had a second reading, and asks about them again at the next seed, then a third time
+ *    where the two readings disagree ([Readings], decision 0504); each call emits `BatchStarted` with its reading;
+ * 6. turns every per-contract failure into an ERROR result (never a fake NOT_FOUND), and ends with `Completed`, or
  *    with `Failed` and a partial report when the backend becomes unavailable.
  *
  * The cache is saved after every result, before the result is emitted, so a crash, a backend failure or a

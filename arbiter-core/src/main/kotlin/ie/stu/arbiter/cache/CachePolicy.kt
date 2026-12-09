@@ -107,5 +107,6 @@ object CachePolicy {
         note = note,
         fromCache = true,
         durationMs = null,
+        readings = readings,
     )
 }

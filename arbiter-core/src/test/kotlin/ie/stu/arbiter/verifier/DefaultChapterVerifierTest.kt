@@ -58,6 +58,9 @@ class DefaultChapterVerifierTest {
 
     private fun names(events: List<VerificationEvent>) = events.map { it::class.simpleName }
 
+    /** Without second readings (decision 0504), for tests about something else that script exactly one reply. */
+    private val ONE_READING = VerifyOptions(recheck = false)
+
     private fun completed(events: List<VerificationEvent>) = assertIs<VerificationEvent.Completed>(events.last()).report
 
     private fun batches(events: List<VerificationEvent>) =
@@ -173,7 +176,7 @@ class DefaultChapterVerifierTest {
             results(item("c1", "partially_met", quote)),
         )
 
-        val events = run(llm, contract("must_occur[0]"), contract("must_occur[1]"), contract("must_occur[2]"))
+        val events = run(llm, contract("must_occur[0]"), contract("must_occur[1]"), contract("must_occur[2]"), options = ONE_READING)
 
         assertEquals(listOf(listOf("must_occur[0]", "must_occur[1]", "must_occur[2]"), listOf("must_occur[1]")), batches(events))
         assertEquals(
@@ -383,6 +386,7 @@ class DefaultChapterVerifierTest {
             run(
                 llm,
                 contract("must_not[0]"), contract("must_not[1]"), contract("must_not[2]"), contract("must_achieve[0]"),
+                options = ONE_READING,
             )
         )
 
@@ -404,7 +408,7 @@ class DefaultChapterVerifierTest {
             )
         )
 
-        val report = completed(run(llm, contract("must_occur[0]"), contract("must_occur[1]"), contract("must_occur[2]")))
+        val report = completed(run(llm, contract("must_occur[0]"), contract("must_occur[1]"), contract("must_occur[2]"), options = ONE_READING))
 
         val located = report.results[0]
         assertEquals(Confidence.HIGH, located.confidence)

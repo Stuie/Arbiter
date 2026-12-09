@@ -1,0 +1,13 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: carol-book
+title: "A Christmas Carol: the whole book (five staves)"
+description: >-
+  A book case (decision 0707): all five staves of one Markdown manuscript (about 28,500 words), checked as
+  `arbiter verify --final` checks them. Each stave has its own contracts, with state_after facts carried into the
+  next stave. A book file places contracts in every way a book file can (each, somewhere, first in, at least,
+  at most, every N), adds canon, continuity, targets and two comparisons across chapters, and refers Stave V's
+  contracts back to Staves I and IV with `see`. Several placements fail by design. carol-book-altered is the same
+  case with violations planted in the text.
+tags: [prose, long, book, yaml-contracts, markdown-contracts, ascii-typography]
+book: true
+final: true

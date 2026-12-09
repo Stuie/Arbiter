@@ -318,6 +318,21 @@ class Arbiter internal constructor(
         backend.close()?.close()
     }
 
+    /**
+     * Each chapter's results for its derived book contracts (`book.` and `continuity.` paths) from its latest run
+     * through this facade, by chapter id and then path. For the eval, which scores a chapter's share of a book
+     * contract on its own (decision 0707); [book] combines them.
+     */
+    internal fun latestDerived(): Map<String, Map<String, VerificationResult>> = HashMap(latestParts)
+
+    /**
+     * The latest result of each `across` comparison checked through this facade, by the comparison's path
+     * (`across[0]`). For the eval (decision 0707): unlike the Book section, it keeps the decision's confidence,
+     * evidence and note.
+     */
+    internal fun latestAcrossResults(): Map<String, VerificationResult> =
+        latestAcross.values.associate { it.requirement.contract.path.value to it.result }
+
     // --- internals -------------------------------------------------------------------------------------------
 
     private suspend fun <T> io(block: () -> T): T = withContext(ioDispatcher) { block() }

@@ -284,7 +284,7 @@ class StepRunner(
                         status = VerificationStatus.SATISFIED
                         confidence = Confidence.LOW
                         val first = if (decision.explanation.isBlank()) "" else " (${decision.explanation.trimEnd('.')})"
-                        note = "A first reading found a problem$first, but a closer look at the passages dismissed it: ${confirmation.reason}"
+                        note = "$DISMISSED_NOTE$first, but a closer look at the passages dismissed it: ${confirmation.reason}"
                     }
                 }
             }
@@ -428,6 +428,16 @@ class StepRunner(
     }
 
     companion object {
+        /**
+         * How the note of a result whose problem was dismissed on a closer look begins. The eval counts such results to
+         * measure what confirmation changes (decision 0707).
+         */
+        const val DISMISSED_NOTE: String = "A first reading found a problem"
+
+        /** True when [result] is a pass that a decision first judged a problem and confirmation dismissed. */
+        fun wasDismissed(result: VerificationResult): Boolean =
+            result.status == VerificationStatus.SATISFIED && result.note?.startsWith(DISMISSED_NOTE) == true
+
         private const val SEPARATOR = "\u0000"
         private const val MAX_PASSAGES = 6
         private const val MAX_PASSAGE_CHARS = 3000

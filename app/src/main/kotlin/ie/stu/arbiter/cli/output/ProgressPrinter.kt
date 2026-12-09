@@ -50,8 +50,18 @@ class ProgressPrinter(
             }
             is VerificationEvent.BatchStarted -> {
                 asking = true
-                if (verbose) console.progress("  Asking the model about ${Words.count(event.contracts.size, "contract")}...")
-                else console.status(statusLine())
+                if (verbose) {
+                    val n = event.contracts.size
+                    console.progress(
+                        when (event.reading) {
+                            1 -> "  Asking the model about ${Words.count(n, "contract")}..."
+                            2 -> "  Asking again about ${Words.count(n, "possible problem")}..."
+                            else -> "  Asking a third time about ${Words.count(n, "contract")} the first two readings disagree on..."
+                        },
+                    )
+                } else {
+                    console.status(statusLine())
+                }
             }
             is VerificationEvent.ContractVerified -> {
                 done = event.index

@@ -207,6 +207,25 @@ class DoctorInitEvalTest {
         }
 
         @Test
+        fun `eval runs a book case through the model client`() {
+            val case = dir.resolve("corpus/two-chapters")
+            write(case, "case.yaml", "name: two-chapters\ntitle: Two chapters\nbook: true\nfinal: true\n")
+            write(case, "arbiter.yaml", "source:\n  type: markdown\n  path: manuscript.md\n  split: heading1\ncontracts:\n  dir: contracts\n")
+            write(case, "manuscript.md", "# One\n\nRenick reached the tavern at dusk.\n\n# Two\n\nRenick left the tavern at dawn.\n")
+            write(case, "contracts/book.md", "---\nbook: true\n---\n# Book\n\n## Targets\n- chapters: 2\n\n## Must occur\n### In 1 and 2\n- Renick is at the tavern\n")
+            write(
+                case, "expected.yaml",
+                "\"book/targets.chapters\": satisfied\n\"book/final.written\": satisfied\n\"book/final.placeholders\": satisfied\n" +
+                    "\"book/must_occur[0]\": satisfied\n\"1/book.must_occur[0]\": satisfied\n\"2/book.must_occur[0]\": satisfied\n",
+            )
+            val result = cli(dir).run("eval", "--corpus", "corpus")
+            assertEquals(0, result.statusCode, result.output)
+            assertContains(result.stderr, "two-chapters: 2 chapters, 2 contracts")
+            assertContains(result.stderr, "two-chapters: 6/6 expected verdicts reached")
+            assertContains(result.stdout, "book of 2 chapters")
+        }
+
+        @Test
         fun `eval json is valid`() {
             corpus()
             val result = cli(dir, model { Answer("not_addressed") }).run("eval", "--corpus", "corpus", "--format", "json", "--repeat", "2")

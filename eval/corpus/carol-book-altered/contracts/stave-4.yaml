@@ -1,0 +1,15 @@
+# Contracts for A Christmas Carol, Stave IV: The Last of the Spirits.
+chapter: 4
+
+must_occur:
+  - "Merchants on 'Change joke about a dead man's funeral, saying nobody is likely to go to it"
+  - "A charwoman, a laundress and an undertaker's man sell a dead man's belongings to old Joe"
+
+must_not:
+  - "The Phantom speaks to Scrooge"
+
+# Carried into Stave V as continuity facts; the vow is what Stave V's first `see` contract refers to.
+state_after:
+  scrooge:
+    vow: "Scrooge has vowed to honour Christmas in his heart and try to keep it all the year"
+    phantom: "The Phantom has shrunk and dwindled into a bedpost"

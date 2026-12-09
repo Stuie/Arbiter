@@ -1,6 +1,6 @@
 # Book contracts and references between chapters: plan
 
-- **Status:** Phases A, B and C are built on `v2` (decisions 1000–1011, accepted 2026-12-06). Not done yet: the `carol-book` eval (B5, C6) and its write-up in `docs/eval/RESULTS.md`, the full-text baseline, and Phase D.
+- **Status:** Phases A, B and C are built on `v2` (decisions 1000–1011, accepted 2026-12-06). The `carol-book` eval cases and the runner's book cases (B5, C6) are built (decision 0707, Proposed), and have been run live (2026-12-06 and 07; the cost of riding along is measured in §9, item 2). Not done yet: the write-up in `docs/eval/RESULTS.md`, the full-text baseline, and Phase D.
 - **Revised** (2026-12-05) at the owner's suggestion: comparisons are checked in steps (notes from each chapter, then a decision over the notes), so the model never reads two chapters at once. This replaces the first draft's references, which sent the referenced chapters' full text.
 - **Branch:** `v2`. This supersedes the "cross-chapter continuity" item in [IMPROVEMENT_PLAN.md §9](IMPROVEMENT_PLAN.md#9-out-of-scope-for-this-round-designed-for-not-built) once accepted.
 - **Decisions:** the choices in §9 become records `1000`–`1099` (a new range: Book and cross-chapter contracts, BKC) as they are built, each with status Proposed.
@@ -519,6 +519,10 @@ Each becomes a record (status Proposed) when its phase is built. The recommended
    - Derived contracts ride in the chapter's own batches.
    - Their results appear in the Book section, not in chapter tallies.
    - Rejected: a separate book pass per chapter, which costs a second call per chapter with the same text.
+   - **Measured** (2026-12-07, `gpt-oss:20b`, carol-book with and without its book file at seeds 42, 43 and 44): riding along costs the staves' own contracts nothing measurable, **70 of 78 both ways**. Planned calls rose by at most one per stave.
+     - One seed alone misleads. At seed 42, Stave IV missed two of its own events only with the book file; at seeds 43 and 44 it found them, and it was Stave II that missed one event per run, only without the book file.
+     - Compare configurations over several seeds (`llm.seed` in a `--config` file). `--repeat` keeps the seed, so it does not sample this variation.
+     - Reports: `eval/results/2026-12-07-book-shares/` (local; `eval/results` is not committed).
 3. **Placement grammar:**
    - Markdown placement headings and YAML placement keys, with the fixed vocabulary of §3.4;
    - selections are numbers, ids, titles, ranges, groups, prologue, epilogue and all;

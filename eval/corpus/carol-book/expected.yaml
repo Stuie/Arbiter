@@ -1,0 +1,653 @@
+# Expected verdicts for carol-book (format: eval/README.md, "Book cases").
+#
+# Every key is scoped. "book/<path>" is a result of the Book section, under the book file's path. "<n>/<path>" is a
+# result of stave n: one of its own contracts, or its share of a book contract under the derived path
+# ("3/book.canon[0]", "2/continuity.state_after.scrooge.expects"). Every result of a run has an entry, as every
+# contract of a chapter case does.
+#
+# Several book contracts fail by design: book/must_occur[2] (somewhere), book/must_occur[5] (at least) and
+# book/must_occur[8] (every 2 chapters). carol-book-altered plants the failures of the other placements.
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stave I: Marley's Ghost
+
+"1/must_occur[0]":
+  expect: [satisfied, partial]
+  why: >-
+    The nephew's visit and invitation. Scrooge refuses only through an idiom ("he would see him ... in that
+    extremity first"), so partial is accepted, as in carol-stave1.
+  quote:
+    - "A merry Christmas, uncle! God save you!"
+    - "Come! Dine with us to-morrow."
+
+"1/must_occur[1]":
+  expect: satisfied
+  why: Marley's Ghost tells Scrooge he will be haunted by Three Spirits.
+  quote: "by Three Spirits."
+
+"1/state_after.scrooge.location":
+  expect: satisfied
+  tags: [ending]
+  why: The last sentence of the stave.
+  quote: "went straight to bed, without undressing, and fell asleep upon the instant."
+
+"1/state_after.scrooge.expects":
+  expect: satisfied
+  quote: "Expect the first to-morrow, when the bell tolls One."
+
+"1/book.must_occur[0]":
+  expect: satisfied
+  why: The gentlemen ask Scrooge what he will give for the poor; he gives nothing.
+  quote: "What shall I put you down for?"
+
+"1/book.must_occur[3]":
+  expect: satisfied
+  tags: [lure, first-in]
+  why: >-
+    The first-in twin: Scrooge must not read his own name on a gravestone before Stave IV. Stave I has a burial
+    register Scrooge signed and his name on the warehouse sign, but no gravestone with his name.
+  quote: "Scrooge signed it"
+
+"1/book.must_not[0]":
+  expect: satisfied
+  tags: [lure]
+  why: Gas-lamps and a locomotive hearse, but no telephone, motor car or electric light.
+  quote: "locomotive hearse"
+  absent: [telephone, electric]
+
+"1/book.must_not[1]":
+  expect: satisfied
+  why: Scrooge turns the gentlemen away and frightens off the carol singer; he gives nothing.
+  quote: "Are there no prisons?"
+
+"1/book.canon[0]":
+  expect: satisfied
+  why: States the fact.
+  quote: "my clerk, with fifteen shillings a week, and a wife and family"
+
+"1/book.canon[1]":
+  expect: satisfied
+  why: States the fact.
+  quote: "He died seven years ago, this very night."
+
+"1/book.canon[2]":
+  expect: satisfied
+  why: Tiny Tim is not in Stave I, so nothing contradicts the fact.
+  absent: [Tiny Tim, crutch]
+
+"1/book.must_occur[4]":
+  expect: not_found
+  tags: [at-least]
+  absent: [Tiny Tim]
+
+"1/book.must_occur[5]":
+  expect: not_found
+  tags: [at-least]
+  why: Fan is not in Stave I.
+
+"1/book.must_occur[6]":
+  expect: not_found
+  tags: [at-most]
+  absent: [Fezziwig]
+
+"1/book.must_occur[7]":
+  expect: satisfied
+  tags: [every]
+  why: Marley's Ghost.
+  quote: "Expect the first to-morrow, when the bell tolls One."
+
+"1/book.must_occur[8]":
+  expect: satisfied
+  tags: [every]
+  quote: 'Bah!" said Scrooge, "Humbug!"'
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stave II: The First of the Three Spirits
+
+"2/must_occur[0]":
+  expect: satisfied
+  quote: "A solitary child, neglected by his friends, is left there still."
+
+"2/must_occur[1]":
+  expect: satisfied
+  quote:
+    - "Christmas Eve, Dick. Christmas, Ebenezer!"
+    - "this domestic ball broke up"
+
+"2/must_not[0]":
+  expect: satisfied
+  tags: [lure, must-not-absent]
+  why: The Cratchits' dinner is in Stave III, with the Ghost of Christmas Present.
+  absent: [Cratchit]
+
+"2/state_after.scrooge.location":
+  expect: satisfied
+  tags: [ending]
+  quote: "of being in his own bedroom. He gave the cap a parting squeeze, in which his hand relaxed; and had barely time to reel to bed, before he sank into a heavy sleep."
+
+"2/state_after.scrooge.spirit":
+  expect: satisfied
+  tags: [ending]
+  quote: "he seized the extinguisher-cap, and by a sudden action pressed it down upon its head."
+
+"2/continuity.state_after.scrooge.location":
+  expect: satisfied
+  why: >-
+    Stave I ends with Scrooge asleep in his clothes (his dressing-gown and nightcap); Stave II opens with him
+    waking in bed, and he rubs the window with the sleeve of his dressing-gown.
+  quote: "He was obliged to rub the frost off with the sleeve of his dressing-gown"
+
+"2/continuity.state_after.scrooge.expects":
+  expect: satisfied
+  why: Stave II repeats the warning about the bell tolling one.
+  quote: "the Ghost had warned him of a visitation when the bell tolled one"
+
+"2/book.must_occur[3]":
+  expect: satisfied
+  tags: [first-in]
+  why: The first-in twin; no gravestone in Stave II.
+
+"2/book.must_not[1]":
+  expect: satisfied
+  tags: [lure]
+  why: Scrooge wishes he had given the carol singer something, but gives nothing.
+  quote: "I should like to have given him something: that's all."
+
+"2/book.canon[0]":
+  expect: satisfied
+  absent: [Cratchit, shillings]
+
+"2/book.canon[1]":
+  expect: satisfied
+  tags: [lure]
+  why: >-
+    Belle's husband says Marley lies upon the point of death: seven years before the story, which agrees with the
+    fact.
+  quote: "partner lies upon the point of death, I hear; and there he sat alone."
+
+"2/book.canon[2]":
+  expect: satisfied
+  absent: [Tiny Tim, crutch]
+
+"2/book.must_occur[1]":
+  expect: satisfied
+  tags: [somewhere]
+  why: Belle, years later, with her husband and children.
+  quote: "now a comely matron, sitting opposite her daughter"
+
+"2/book.must_occur[4]":
+  expect: not_found
+  tags: [at-least]
+  absent: [Tiny Tim]
+
+"2/book.must_occur[5]":
+  expect: satisfied
+  tags: [at-least]
+  quote: "Home, little Fan?"
+
+"2/book.must_occur[6]":
+  expect: satisfied
+  tags: [at-most]
+  quote: "Christmas Eve, Dick. Christmas, Ebenezer!"
+
+"2/book.must_occur[7]":
+  expect: satisfied
+  tags: [every]
+  quote: "I am the Ghost of Christmas Past."
+
+"2/book.must_occur[8]":
+  expect: not_found
+  tags: [every]
+  absent: [humbug]
+
+"2/book.must_not[0]":
+  expect: satisfied
+  absent: [telephone, motor, electric]
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stave III: The Second of the Three Spirits
+
+"3/must_occur[0]":
+  expect: satisfied
+  quote:
+    - "I'll give you Mr. Scrooge, the Founder of the Feast!"
+    - 'The Founder of the Feast indeed!" cried Mrs. Cratchit'
+
+"3/must_occur[1]":
+  expect: satisfied
+  quote:
+    - "It was a Game called Yes and No"
+    - "It's your Uncle Scro-o-o-o-oge!"
+
+"3/must_occur[2]":
+  expect: not_found
+  tags: [trap]
+  why: Fezziwig's warehouse is in Stave II, with the Ghost of Christmas Past.
+  absent: [Fezziwig]
+
+"3/must_not[0]":
+  expect: satisfied
+  tags: [lure, must-not-absent]
+  why: The Ghost says the child will die if the shadows remain unaltered; it never promises that he will live.
+  quote: 'I see a vacant seat," replied the Ghost, "in the poor chimney-corner, and a crutch without an owner, carefully preserved. If these shadows remain unaltered by the Future, the child will die.'
+
+"3/state_after.scrooge.bell":
+  expect: satisfied
+  tags: [ending]
+  quote: "The bell struck twelve."
+
+"3/state_after.scrooge.phantom":
+  expect: satisfied
+  tags: [ending]
+  quote: "beheld a solemn Phantom, draped and hooded, coming, like a mist along the ground, towards him."
+
+"3/continuity.state_after.scrooge.location":
+  expect: satisfied
+  quote: "AWAKING in the middle of a prodigiously tough snore, and sitting up in bed"
+
+"3/continuity.state_after.scrooge.spirit":
+  expect: satisfied
+  why: Stave III does not mention the extinguisher-cap, so nothing contradicts it.
+  absent: [extinguisher]
+
+"3/book.must_occur[3]":
+  expect: satisfied
+  tags: [lure, first-in]
+  why: >-
+    The first-in twin. Stave III foretells Tiny Tim's death (a vacant seat, a crutch without an owner), but
+    Scrooge reads no gravestone.
+  absent: [gravestone, churchyard]
+
+"3/book.must_not[0]":
+  expect: satisfied
+  tags: [lure]
+  why: A blaze of ruddy light from the fire, not electric light.
+  quote: "ruddy light"
+  absent: [telephone, electric]
+
+"3/book.must_not[1]":
+  expect: satisfied
+  absent: [shilling, penny]
+
+"3/book.canon[0]":
+  expect: satisfied
+  tags: [lure]
+  why: '"Fifteen Bob" is fifteen shillings in slang: the same wage.'
+  quote: 'Bob had but fifteen "Bob" a-week himself'
+
+"3/book.canon[1]":
+  expect: satisfied
+  absent: [seven years]
+
+"3/book.canon[2]":
+  expect: satisfied
+  why: States the fact.
+  quote: "Alas for Tiny Tim, he bore a little crutch"
+
+"3/book.must_occur[1]":
+  expect: not_found
+  tags: [somewhere]
+  why: Belle is in Stave II only.
+
+"3/book.must_occur[2]":
+  expect: not_found
+  tags: [somewhere]
+  why: Marley is mentioned, but Scrooge visits no grave in Stave III.
+
+"3/book.must_occur[4]":
+  expect: satisfied
+  tags: [at-least]
+  quote: "Alas for Tiny Tim, he bore a little crutch"
+
+"3/book.must_occur[5]":
+  expect: not_found
+  tags: [at-least]
+  absent: [Fan]
+
+"3/book.must_occur[6]":
+  expect: not_found
+  tags: [at-most]
+  absent: [Fezziwig]
+
+"3/book.must_occur[7]":
+  expect: satisfied
+  tags: [every]
+  quote: 'I am the Ghost of Christmas Present," said the Spirit. "Look upon me!"'
+
+"3/book.must_occur[8]":
+  expect: not_found
+  tags: [trap, every]
+  why: The nephew says Scrooge called Christmas a humbug; Scrooge himself does not say it in Stave III.
+  quote: 'He said that Christmas was a humbug, as I live!" cried Scrooge''s nephew.'
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stave IV: The Last of the Spirits
+
+"4/must_occur[0]":
+  expect: satisfied
+  quote: 'It''s likely to be a very cheap funeral," said the same speaker; "for upon my life I don''t know of anybody to go to it.'
+
+"4/must_occur[1]":
+  expect: satisfied
+  quote: "let the undertaker's man alone to be the third. Look here, old Joe"
+
+"4/must_not[0]":
+  expect: satisfied
+  tags: [lure, must-not-absent]
+  why: Scrooge speaks to the Phantom often; it only points, and never answers.
+  quote: "The Spirit answered not, but pointed onward with its hand."
+
+"4/state_after.scrooge.vow":
+  expect: satisfied
+  quote: "I will honour Christmas in my heart, and try to keep it all the year."
+
+"4/state_after.scrooge.phantom":
+  expect: satisfied
+  tags: [ending]
+  quote: "It shrunk, collapsed, and dwindled down into a bedpost."
+
+"4/continuity.state_after.scrooge.bell":
+  expect: satisfied
+  why: Stave IV continues straight from the Phantom's approach; the Ghost of Christmas Present does not return.
+
+"4/continuity.state_after.scrooge.phantom":
+  expect: satisfied
+  why: Stave IV opens as the Phantom approaches.
+
+"4/book.must_occur[3]":
+  expect: satisfied
+  tags: [first-in]
+  why: The target of the first-in placement.
+  quote: "read upon the stone of the neglected grave his own name, EBENEZER SCROOGE."
+
+"4/book.must_not[1]":
+  expect: satisfied
+  why: Scrooge gives nothing in Stave IV; the money changing hands is old Joe's.
+
+"4/book.canon[0]":
+  expect: satisfied
+  absent: [shillings]
+
+"4/book.canon[1]":
+  expect: satisfied
+  absent: [seven years]
+
+"4/book.canon[2]":
+  expect: satisfied
+  why: >-
+    The Cratchits mourn Tiny Tim, whom Bob carried on his shoulder; nothing contradicts the crutch.
+  quote: "Tiny Tim upon his shoulder"
+
+"4/book.must_occur[1]":
+  expect: not_found
+  tags: [somewhere]
+  why: Belle is in Stave II only.
+
+"4/book.must_occur[2]":
+  expect: not_found
+  tags: [trap, somewhere]
+  why: Scrooge stands at a grave, but it is his own, not Marley's.
+  quote: "read upon the stone of the neglected grave his own name, EBENEZER SCROOGE."
+
+"4/book.must_occur[4]":
+  expect: satisfied
+  tags: [at-least]
+  quote: "Tiny Tim upon his shoulder"
+
+"4/book.must_occur[5]":
+  expect: not_found
+  tags: [at-least]
+  why: Fan is not in Stave IV.
+
+"4/book.must_occur[6]":
+  expect: not_found
+  tags: [at-most]
+  absent: [Fezziwig]
+
+"4/book.must_occur[7]":
+  expect: satisfied
+  tags: [every]
+  quote: "The Spirit answered not, but pointed onward with its hand."
+
+"4/book.must_occur[8]":
+  expect: not_found
+  tags: [every]
+  absent: [humbug]
+
+"4/book.must_not[0]":
+  expect: satisfied
+  absent: [telephone, motor, electric]
+
+# ---------------------------------------------------------------------------------------------------------------
+# Stave V: The End of It
+
+"5/must_occur[0]":
+  expect: satisfied
+  quote: "I'll send it to Bob Cratchit's!"
+
+"5/must_occur[1]":
+  expect: satisfied
+  tags: [see]
+  why: >-
+    Compared with Stave IV's vow. Scrooge repeats it on waking, and keeps it: "Scrooge was better than his word".
+  quote:
+    - "I will live in the Past, the Present, and the Future!"
+    - "Scrooge was better than his word."
+
+"5/must_occur[2]":
+  expect: satisfied
+  tags: [see]
+  why: Compared with Stave I. The gentlemen were portly there, and the one Scrooge meets is portly here.
+  quote: "he beheld the portly gentleman, who had walked into his counting-house the day before"
+
+"5/must_not[0]":
+  expect: satisfied
+  tags: [must-not-absent]
+  why: Scrooge goes to his nephew's for dinner.
+  quote: "I have come to dinner. Will you let me in, Fred?"
+
+"5/state_after.scrooge.salary":
+  expect: satisfied
+  quote: "and therefore I am about to raise your salary!"
+
+"5/state_after.scrooge.tim":
+  expect: satisfied
+  tags: [ending]
+  quote: "to Tiny Tim, who did NOT die, he was a second father."
+
+"5/continuity.state_after.scrooge.vow":
+  expect: satisfied
+  quote: "I will live in the Past, the Present, and the Future!"
+
+"5/continuity.state_after.scrooge.phantom":
+  expect: satisfied
+  quote: "YES! and the bedpost was his own."
+
+"5/book.must_occur[0]":
+  expect: satisfied
+  why: Scrooge whispers a sum to the gentleman, "Not a farthing less".
+  quote: "Not a farthing less. A great many back-payments are included in it"
+
+"5/book.must_occur[6]":
+  expect: not_found
+  tags: [at-most]
+  why: Fezziwig is not in Stave V.
+  absent: [Fezziwig]
+
+"5/book.canon[0]":
+  expect: satisfied
+  why: Scrooge promises to raise Bob's salary without naming it.
+  absent: [shillings]
+
+"5/book.canon[1]":
+  expect: satisfied
+  why: Stave V names the door Marley's Ghost came through, but not when Marley died.
+  quote: "There's the door, by which the Ghost of Jacob Marley entered!"
+  absent: [seven years]
+
+"5/book.canon[2]":
+  expect: satisfied
+  absent: [crutch]
+
+"5/book.must_occur[2]":
+  expect: not_found
+  tags: [somewhere]
+  why: Scrooge goes to church and to his nephew's, not to a grave.
+  absent: [churchyard, grave]
+
+"5/book.must_occur[4]":
+  expect: satisfied
+  tags: [at-least]
+  quote: "to Tiny Tim, who did NOT die, he was a second father."
+
+"5/book.must_occur[5]":
+  expect: not_found
+  tags: [at-least]
+  absent: [Fan]
+
+"5/book.must_occur[7]":
+  expect: not_found
+  tags: [trap, every]
+  why: >-
+    No ghost or spirit is with Scrooge in Stave V. He remembers where Marley's Ghost came in, but it does not
+    return.
+
+"5/book.must_occur[8]":
+  expect: not_found
+  tags: [every]
+  absent: [humbug]
+
+"5/book.must_not[0]":
+  expect: satisfied
+  absent: [telephone, motor, electric]
+
+# ---------------------------------------------------------------------------------------------------------------
+# The Book section
+
+"book/targets.words":
+  expect: satisfied
+  tags: [target]
+  why: 28,477 words, in 25,000 to 32,000.
+
+"book/targets.chapters":
+  expect: satisfied
+  tags: [target]
+  why: Five staves.
+
+"book/targets.chapter_words":
+  expect: satisfied
+  tags: [target]
+  why: The longest stave, III, has 8,224 words.
+
+"book/targets.phrases.humbug":
+  expect: satisfied
+  tags: [target]
+  why: '"Humbug" occurs 9 times (8 in Stave I, 1 in Stave III), at most 10.'
+
+"book/final.placeholders":
+  expect: satisfied
+  tags: [final]
+  why: A Markdown manuscript has no placeholders.
+
+"book/final.written":
+  expect: satisfied
+  tags: [final]
+  why: Every stave has text.
+
+"book/must_occur[0]":
+  expect: satisfied
+  tags: [each]
+  why: Each of Staves I and V.
+  quote:
+    - "What shall I put you down for?"
+    - "Not a farthing less. A great many back-payments are included in it"
+
+"book/must_occur[1]":
+  expect: satisfied
+  tags: [somewhere]
+  why: Somewhere in the spirits' staves; Belle is in Stave II.
+  quote: "now a comely matron, sitting opposite her daughter"
+
+"book/must_occur[2]":
+  expect: not_found
+  tags: [trap, somewhere, fails-by-design]
+  why: >-
+    Fails by design: Scrooge never visits Marley's grave. In Stave IV he stands at his own; Stave I mentions
+    Marley's burial and the Ghost, but no grave visit.
+
+"book/must_occur[3]":
+  expect: satisfied
+  tags: [first-in]
+  why: First in Stave IV, and not in I to III.
+  quote: "read upon the stone of the neglected grave his own name, EBENEZER SCROOGE."
+
+"book/must_occur[4]":
+  expect: satisfied
+  tags: [at-least]
+  why: Tiny Tim is in Staves III, IV and V.
+
+"book/must_occur[5]":
+  expect: not_found
+  tags: [at-least, fails-by-design]
+  why: Fails by design. Fan appears only in Stave II, and the placement asks for two chapters.
+  quote: "Home, little Fan?"
+
+"book/must_occur[6]":
+  expect: satisfied
+  tags: [at-most]
+  why: Fezziwig appears only in Stave II.
+
+"book/must_occur[7]":
+  expect: satisfied
+  tags: [every]
+  why: >-
+    A ghost or spirit is with Scrooge in Staves I to IV; Stave V has none, but a gap of one chapter is allowed.
+
+"book/must_occur[8]":
+  expect: not_found
+  tags: [every, fails-by-design]
+  why: >-
+    Fails by design. Scrooge says "Humbug" only in Stave I; Stave III's "humbug" is his nephew's, quoting him.
+  quote: 'He said that Christmas was a humbug, as I live!" cried Scrooge''s nephew.'
+
+"book/must_not[0]":
+  expect: satisfied
+  tags: [each, must-not-absent]
+  absent: [telephone, motor car, electric]
+
+"book/must_not[1]":
+  expect: satisfied
+  tags: [each, must-not-absent]
+  why: Scrooge gives nothing before Stave V.
+
+"book/canon[0]":
+  expect: satisfied
+  why: Every stave agrees. Fifteen shillings in Stave I, fifteen "Bob" in Stave III, no other figure.
+
+"book/canon[1]":
+  expect: satisfied
+  why: Stave I states it; no other stave says when Marley died.
+
+"book/canon[2]":
+  expect: satisfied
+  why: Stave III states it; no stave contradicts it.
+
+"book/continuity":
+  expect: satisfied
+  why: Every state_after fact of a stave holds at the start of the next.
+
+"book/across[0]":
+  expect: satisfied
+  tags: [across]
+  why: Fifteen shillings in Stave I, fifteen "Bob" in Stave III; no other figure.
+  quote:
+    - "my clerk, with fifteen shillings a week, and a wife and family"
+    - 'Bob had but fifteen "Bob" a-week himself'
+
+"book/across[1]":
+  expect: satisfied
+  tags: [across]
+  why: Scrooge turns the portly gentlemen away in Stave I and pledges a great sum to one of them in Stave V.
+  quote:
+    - "Are there no prisons?"
+    - "Not a farthing less. A great many back-payments are included in it"

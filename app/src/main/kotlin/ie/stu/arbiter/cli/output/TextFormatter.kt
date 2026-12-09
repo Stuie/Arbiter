@@ -30,7 +30,8 @@ import ie.stu.arbiter.model.VerificationSummary
  * - a heading with the chapter's number and name and a coloured tally;
  * - one line per contract, worst first: a status label (green PASS; red PARTIAL, NOT FOUND, VIOLATED; magenta
  *   ERROR; yellow SKIPPED for a chapter with no text yet) and the requirement;
- * - under a problem, the model's note, its evidence (marked when the quote is not in the text) and any error;
+ * - under a problem, the model's note, its evidence (marked when the quote is not in the text) and any error; the same
+ *   under a pass that a reading disputed (read three times, decision 0504), so the author sees the doubt;
  * - chapter warnings and the placeholder reminder as yellow `!` lines.
  *
  * Chapters without contracts are listed on one line at the end. Then comes the book section when the project has
@@ -196,7 +197,7 @@ class TextFormatter(
         report.results
             .filter { !problemsOnly || it.status.isProblem }
             .sortedByDescending { it.status.severity }
-            .forEach { append(result(it, details = it.status.isProblem || it.status == VerificationStatus.ERROR || verbose)) }
+            .forEach { append(result(it, details = it.status.isProblem || it.status == VerificationStatus.ERROR || it.disputed || verbose)) }
         if (showTimings) appendLine(INDENT + style.dim(stats(report.stats, report.results.size)))
     }
 
@@ -304,3 +305,6 @@ class TextFormatter(
 /** True when the chapter of this report has contracts and every one is [VerificationStatus.SKIPPED]. */
 internal val ChapterVerificationReport.unwritten: Boolean
     get() = results.isNotEmpty() && results.all { it.status == VerificationStatus.SKIPPED }
+
+/** A verdict that was read three times because its readings disagreed (decision 0504). */
+private val VerificationResult.disputed: Boolean get() = readings.size > 2

@@ -1,0 +1,10 @@
+# Eval case metadata (see eval/README.md). Source and contract settings live in arbiter.yaml.
+name: carol-book-altered
+title: "A Christmas Carol: the whole book, with seven planted violations"
+description: >-
+  carol-book with seven small edits to the text (SOURCE.md) that break a placed book contract (first in, at
+  most, before 5), canon, continuity, an across comparison and a see comparison. The contracts are carol-book's.
+  A model that answers from memory of the novel misses every planted violation.
+tags: [prose, long, book, yaml-contracts, markdown-contracts, ascii-typography, altered]
+book: true
+final: true

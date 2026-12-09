@@ -89,6 +89,33 @@ class EvalReportFormatTest {
     }
 
     @Test
+    fun `second readings are scored against the first reading`() = runTest {
+        // A missed event rescued, a trap lost, a partial confirmed; the rest read once (decision 0504).
+        val verifier = ScriptedVerifier { c, _ ->
+            when (c.path.value) {
+                "must_occur[0]", "must_occur[1]" -> ScriptedVerifier.result(c, SATISFIED).copy(readings = listOf(NOT_FOUND, SATISFIED, SATISFIED))
+                "must_achieve[0].voice" -> ScriptedVerifier.result(c, PARTIAL).copy(readings = listOf(PARTIAL, PARTIAL))
+                else -> ScriptedVerifier.result(c, SATISFIED)
+            }
+        }
+        val report = EvalRunner(verifier, MemorySources(listOf(chapter), contracts)).runToReport(listOf(case), EvalOptions())
+
+        assertEquals(SecondReadingStats(reread = 3, thirdReadings = 2, changed = 2, fixed = 1, broken = 1, trials = 5, passedFirstReadings = 3, passed = 3), report.secondReadings)
+        val text = EvalReportFormat.text(report)
+        assertTrue("\nSecond readings: what reading possible problems again changed\n" in text, text)
+        assertTrue("  3 verdicts read again; 2 needed a third reading; 2 changed\n" in text, text)
+        assertTrue("  first readings alone: 3/5 passed; reported: 3/5 (1 fixed, 1 broken)\n" in text, text)
+        assertTrue("FAIL tavern must_occur[1]: expected not_found, got satisfied" in text, text)
+        assertTrue("       readings: not_found, satisfied, satisfied\n" in text, text)
+        assertEquals(report, EvalReportFormat.fromJson(EvalReportFormat.json(report)))
+
+        val once = EvalRunner(ScriptedVerifier { c, _ -> ScriptedVerifier.result(c, SATISFIED) }, MemorySources(listOf(chapter), contracts))
+            .runToReport(listOf(case), EvalOptions())
+        assertEquals(null, once.secondReadings)
+        assertFalse("Second readings" in EvalReportFormat.text(once))
+    }
+
+    @Test
     fun `text marks an aborted run and a case that could not run`() {
         val report = EvalScoring.report(
             outcomes = listOf(CaseOutcome(case, null, null, null, listOf(RunOutcome(1, null, "boom")), error = "boom")),

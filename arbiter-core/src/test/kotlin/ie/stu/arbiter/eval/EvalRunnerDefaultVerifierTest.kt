@@ -13,7 +13,8 @@ import kotlin.test.assertTrue
  * Runs the committed corpus end to end through the production [DefaultChapterVerifier] (prompt v2, batching,
  * reply parsing, evidence location) and [CaseSourceFactory.PROJECT] (the real ingest and contract sources), with a
  * fake model that answers like a perfect one: every contract gets its expected verdict and, as evidence, the
- * passage `expected.yaml` quotes.
+ * passage `expected.yaml` quotes. Book cases run through the facade instead; `EvalCorpusIntegrationTest` checks
+ * them with oracles.
  *
  * This replaces EVL's Phase 1 test against the deleted `SimpleChapterVerifier` stand-in (decisions 0706, 0800).
  */
@@ -21,8 +22,8 @@ class EvalRunnerDefaultVerifierTest {
 
     @Test
     fun `a perfect model scores 100 percent on every case with located evidence`() = runTest {
-        val cases = EvalCorpus.loadAll(CorpusLocation.corpusDir)
-        assertEquals(6, cases.size, "corpus cases: ${cases.map { it.name }}")
+        val cases = EvalCorpus.loadAll(CorpusLocation.corpusDir).filter { !it.manifest.book }
+        assertEquals(6, cases.size, "chapter cases: ${cases.map { it.name }}")
         for (case in cases) {
             val llm = FacadeFixtures.perfectModel(case)
             val verifier = DefaultChapterVerifier(llm, normalizer = TypographicNormalizer(), quoteLocator = TolerantQuoteLocator())

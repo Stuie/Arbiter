@@ -199,7 +199,7 @@ class WatchPrinter(
                 appendLine("${TextFormatter.INDENT}$badge  ${style.dim("${change.path} (was ${was(change.before)})")}")
             } else {
                 val label = if (change.before == null) "new" else "was ${was(change.before)}"
-                append(text.result(r, details = r.status.isProblem, suffix = style.dim("($label)")))
+                append(text.result(r, details = r.status.isProblem || r.readings.size > 2, suffix = style.dim("($label)")))
             }
         }
         report.results

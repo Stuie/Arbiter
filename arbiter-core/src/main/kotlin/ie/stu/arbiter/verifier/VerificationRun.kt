@@ -22,6 +22,7 @@ import ie.stu.arbiter.model.ContractPath
 import ie.stu.arbiter.model.ContractScope
 import ie.stu.arbiter.model.RunStats
 import ie.stu.arbiter.model.VerificationResult
+import ie.stu.arbiter.model.VerificationStatus
 import ie.stu.arbiter.model.VerificationSummary
 import kotlinx.coroutines.flow.FlowCollector
 import java.io.IOException
@@ -71,6 +72,13 @@ internal class VerificationRun(
     private val duplicatePaths: Set<String> =
         list.groupingBy { it.path.value }.eachCount().filterValues { it > 1 }.keys
 
+    /**
+     * First readings waiting to be read again (decision 0504), by position: problem verdicts from this run's calls
+     * (already cached, without readings) and cached problem verdicts that never had a second reading. Neither has
+     * been emitted yet.
+     */
+    private val firsts = HashMap<Int, VerificationResult>()
+
     /** Runs the verification, emitting every event of the [ChapterVerifier.verify] contract. */
     suspend fun execute() {
         out.emit(VerificationEvent.Started(ref, total))
@@ -101,37 +109,120 @@ internal class VerificationRun(
             }
             scopes[i] = scope
             val hit = lookup(i)
-            if (hit != null) {
-                cacheHits++
-                record(i, hit, fresh = false)
-            } else {
-                pending += i
+            when {
+                hit == null -> pending += i
+                options.recheck && Readings.needsSecond(hit) -> firsts[i] = hit
+                else -> {
+                    cacheHits++
+                    record(i, hit, fresh = false)
+                }
             }
         }
 
         for (batch in BatchPlanner.plan(pending, options) { list[it].category }) {
-            val failure = runCall(batch.items, batch.effort)
-            if (failure != null) {
-                out.emit(VerificationEvent.Failed(ref, failure, if (emitted == 0) null else report()))
-                return
+            val failure = runCall(batch.items, batch.effort, reading = 1, ::firstReading)
+            if (failure != null) return fail(failure)
+        }
+        readAgain()?.let { return fail(it) }
+        out.emit(VerificationEvent.Completed(ref, report()))
+    }
+
+    /** Ends the run with `Failed`, reporting the first readings still waiting as they are. */
+    private suspend fun fail(error: ArbiterException) {
+        for (pos in firsts.keys.sorted()) settle(pos)
+        out.emit(VerificationEvent.Failed(ref, error, if (emitted == 0) null else report()))
+    }
+
+    // ---------------------------------------------------------------- second and third readings (decision 0504)
+
+    /**
+     * A result from a first reading: recorded now, unless it is a problem verdict to read again. That one is cached at
+     * once (without readings, so a run that stops reads it again next time) and waits in [firsts].
+     */
+    private suspend fun firstReading(pos: Int, result: VerificationResult) {
+        if (options.recheck && Readings.needsSecond(result)) {
+            firsts[pos] = result
+            updateCache(pos, result)
+        } else {
+            record(pos, result, fresh = true)
+        }
+    }
+
+    /**
+     * Reads every waiting first reading again at the next seed, and a third time where the two disagree, then records
+     * the verdicts ([Readings]). A contract whose later reading fails keeps its first reading, still without readings
+     * in the cache, so the next run tries again. Returns the exception when the backend became unavailable.
+     */
+    private suspend fun readAgain(): ArbiterException? {
+        if (firsts.isEmpty()) return null
+        val seconds = HashMap<Int, VerificationResult>()
+        for (batch in BatchPlanner.plan(firsts.keys.sorted(), options) { list[it].category }) {
+            runCall(batch.items, batch.effort, reading = 2) { pos, result -> seconds[pos] = result }?.let { return it }
+        }
+        var unread = 0
+        val tied = ArrayList<Int>()
+        for (pos in firsts.keys.sorted()) {
+            val second = seconds[pos]
+            if (second == null || second.status == VerificationStatus.ERROR) {
+                unread++
+                settle(pos)
+                continue
+            }
+            val decided = Readings.afterSecond(firsts.getValue(pos), second)
+            if (decided == null) {
+                tied += pos
+            } else {
+                firsts.remove(pos)
+                record(pos, decided, fresh = true)
             }
         }
-        out.emit(VerificationEvent.Completed(ref, report()))
+        val thirds = HashMap<Int, VerificationResult>()
+        for (batch in BatchPlanner.plan(tied, options) { list[it].category }) {
+            runCall(batch.items, batch.effort, reading = 3) { pos, result -> thirds[pos] = result }?.let { return it }
+        }
+        for (pos in tied) {
+            val third = thirds[pos]
+            if (third == null || third.status == VerificationStatus.ERROR) {
+                unread++
+                settle(pos)
+                continue
+            }
+            record(pos, Readings.afterThird(firsts.remove(pos)!!, seconds.getValue(pos), third), fresh = true)
+        }
+        if (unread > 0) {
+            val what = if (unread == 1) "1 possible problem" else "$unread possible problems"
+            warn("Arbiter could not read $what again, so the first reading is reported. The next run tries again.")
+        }
+        return null
+    }
+
+    /** Records the waiting first reading at [pos] as it is; it is already in the cache, without readings. */
+    private suspend fun settle(pos: Int) {
+        val first = firsts.remove(pos) ?: return
+        if (first.fromCache) cacheHits++
+        record(pos, first, fresh = false)
     }
 
     // ---------------------------------------------------------------- LLM calls
 
     /**
-     * Verifies the contracts at [positions] in one call and records their results; contracts the reply did not
+     * Verifies the contracts at [positions] in one call and hands each result to [sink]; contracts the reply did not
      * answer usably are retried on their own when the call had more than one, and so are all of them when the
      * call's reply was cut off twice (decision 0910). Returns the exception when the backend became unavailable
      * (the run must stop), else null.
+     *
+     * @param reading which reading this is (1 for the first): it picks the seed (decision 0504).
      */
-    private suspend fun runCall(positions: List<Int>, effort: ReasoningEffort?): ArbiterException? {
+    private suspend fun runCall(
+        positions: List<Int>,
+        effort: ReasoningEffort?,
+        reading: Int,
+        sink: suspend (Int, VerificationResult) -> Unit,
+    ): ArbiterException? {
         val items = PromptItem.forBatch(positions.map { list[it] })
-        out.emit(VerificationEvent.BatchStarted(ref, items.map { it.contract.path }))
+        out.emit(VerificationEvent.BatchStarted(ref, items.map { it.contract.path }, reading))
 
-        val outcome = call(items, effort)
+        val outcome = call(items, effort, reading)
         outcome.warnings.forEach { warn(it) }
         val share = outcome.durationMs / positions.size
         when (outcome) {
@@ -143,10 +234,10 @@ internal class VerificationRun(
                             "checked one at a time.",
                     )
                     for (pos in positions) {
-                        runCall(listOf(pos), effort)?.let { return it }
+                        runCall(listOf(pos), effort, reading, sink)?.let { return it }
                     }
                 } else {
-                    for (pos in positions) record(pos, VerificationResult.error(list[pos], outcome.message, share), fresh = true)
+                    for (pos in positions) sink(pos, VerificationResult.error(list[pos], outcome.message, share))
                 }
             }
             is CallOutcome.Replied -> {
@@ -157,18 +248,18 @@ internal class VerificationRun(
                     when (val itemOutcome = reply.outcomeFor(item.id)) {
                         is ItemOutcome.Answered -> {
                             val result = itemOutcome.answer.toResult(item.contract, share)
-                            record(pos, evidence.verify(result, scopes[pos]!!), fresh = true)
+                            sink(pos, evidence.verify(result, scopes[pos]!!))
                         }
                         is ItemOutcome.Unusable ->
                             if (positions.size > 1) {
                                 retry += pos
                             } else {
-                                record(pos, VerificationResult.error(item.contract, itemOutcome.reason, share), fresh = true)
+                                sink(pos, VerificationResult.error(item.contract, itemOutcome.reason, share))
                             }
                     }
                 }
                 for (pos in retry) {
-                    runCall(listOf(pos), effort)?.let { return it }
+                    runCall(listOf(pos), effort, reading, sink)?.let { return it }
                 }
             }
         }
@@ -176,13 +267,14 @@ internal class VerificationRun(
     }
 
     /**
-     * Sends one request. A reply cut off at the output limit is retried once with a larger budget and the next
-     * seed: a reasoning loop that used up the budget would otherwise often repeat itself (decision 0910).
+     * Sends one request, at the seed for [reading] (decision 0504). A reply cut off at the output limit is retried
+     * once with a larger budget and the next seed: a reasoning loop that used up the budget would otherwise often
+     * repeat itself (decision 0910).
      */
-    private suspend fun call(items: List<PromptItem>, effort: ReasoningEffort?): CallOutcome {
+    private suspend fun call(items: List<PromptItem>, effort: ReasoningEffort?, reading: Int): CallOutcome {
         val mark = TimeSource.Monotonic.markNow()
         var budget = options.llmOptions.maxOutputTokens ?: OutputBudget.forCall(items.size, effort)
-        var llmOptions = options.llmOptions
+        var llmOptions = options.llmOptions.copy(seed = Readings.seed(options.llmOptions.seed, reading))
         var truncations = 0
         while (true) {
             val request = PromptBuilder.request(

@@ -761,6 +761,8 @@ Arbiter remembers every verdict in `.arbiter/cache/` in the project folder. A la
 - the chapter's text is unchanged (for an outline card on a section: that section's text), and the contract, the model and Arbiter's prompt are unchanged; or
 - the text has changed, but the verdict was a satisfied *must establish* or *must occur* and its quotes still appear in the chapter.
 
+A cached *partial* or *violated* verdict that was read only once (with `--no-recheck`, or in a run that stopped) is read a second time on the next run, without asking about it from scratch.
+
 Comparisons (`see` and `across`) keep their notes and decisions in `.arbiter/cache/steps/`. A chapter's notes are reused while its text and the question are unchanged, and a decision while its notes quote the same passages.
 
 Reused results are marked `(cached)`. `--no-cache` asks the model about everything again for one run, without saving the new results. To turn the cache off for good, set `cache.enabled: false`. To clear it, delete `.arbiter/cache/`. If the project is in Git, add `.arbiter/` to `.gitignore`: the cache contains quotes from your chapters.
@@ -795,7 +797,7 @@ The document has:
 - `schemaVersion` (2), `project`, `failOn` and `exitCode`;
 - `summary`: the counts by status, including `skipped` (contracts of chapters with no text yet);
 - `stats`: cache hits and misses, model calls, tokens, time;
-- `reports`: one per chapter, with every result's status, confidence, evidence quotes (each with `verified` and, when found, its `span` in the chapter text), note, `fromCache` and timing. Each report also has `complete` and, for Neo, `placeholders`;
+- `reports`: one per chapter, with every result's status, confidence, evidence quotes (each with `verified` and, when found, its `span` in the chapter text), note, `readings` (each reading's status, when a possible problem was asked about again), `fromCache` and timing. Each report also has `complete` and, for Neo, `placeholders`;
 - `failures`: the chapters that could not be checked, and why;
 - `lint`: problems in the contract files;
 - `book`: `null` without a book file or `--final`; otherwise `final`, `sources`, its own `summary`, `progress` (words, chapters by kind, placeholders, unwritten and short chapters, and the targets) and `results` (each with `path`, `description`, `category`, `placement`, `status`, `note` and per-chapter `parts`, each with the chapter's full `result` and its evidence). The top-level `summary` counts chapter results only, and chapter reports never contain book contracts.
@@ -939,6 +941,12 @@ A different backend or model never reuses cached results. Reasoning effort and `
 - **Batching** (`verify.strategy`): by default Arbiter asks about up to 12 contracts of the same kind in one request (`verify.max_batch`). `--strategy single` asks about one contract per request, which is slower and sometimes more careful.
 - **Context window** (`llm.context_tokens`): `auto` (the default) sizes each request to fit the chapter, up to the model's maximum. Set a number only to cap it. A chapter too long for the model is an error that says so.
 - **Timeout** (`llm.timeout_seconds`): 300 seconds per request. Raise it for slow hardware.
+- **Second readings** (`verify.recheck`): the model's answers vary a little from one asking to the next, so every *partial* or *violated* verdict is asked about again, with the next seed. (*Not found* verdicts are not: in Arbiter's tests, asking again rarely helped and sometimes broke a correct verdict.)
+  - If the second reading also finds a problem, the first verdict stands.
+  - If it does not, a third reading decides. The report gives the verdict two of the three readings agree on, with at most medium confidence and a note such as "read three times (violated, satisfied, satisfied)". The note is shown under a pass too, so you can judge it yourself.
+  - Passing verdicts are read once.
+  - This adds a few small requests per chapter, while the chapter is still loaded in the model.
+  - `--no-recheck`, or `recheck: false`, asks once about everything.
 
 ---
 
@@ -979,6 +987,7 @@ verify:
   strategy: batched         # batched | single
   max_batch: 12             # contracts per request, 1-100
   fail_on: problems         # never | violated | problems
+  recheck: true             # read possible problems again (see "Reasoning, speed and context")
 
 cache:
   enabled: true
@@ -991,17 +1000,20 @@ Arbiter checks the whole file when it starts. A misspelt key, a wrong value or a
 
 ## Measuring a model: eval
 
-The evaluation corpus in `eval/corpus/` holds public-domain chapters (Austen, Carroll, Dickens, Shakespeare, and a synthetic Neo book) with contracts and the verdicts a careful reader would give. `arbiter eval` runs them and scores the model:
+The evaluation corpus in `eval/corpus/` holds public-domain chapters (Austen, Carroll, Dickens, Shakespeare, and a synthetic Neo book) with contracts and the verdicts a careful reader would give. Two **book cases**, `carol-book` and `carol-book-altered`, check all of *A Christmas Carol* with a book file: placed book contracts, canon, continuity, targets and comparisons between staves. `arbiter eval` runs them and scores the model:
 
 ```
 arbiter eval                                   # every case, with the default model
 arbiter eval pride-ch01 alice-ch01-neo         # some cases
+arbiter eval carol-book carol-book-altered     # the book cases (slower: every stave, then the comparisons)
 arbiter eval --repeat 3                        # each case three times, to see how much verdicts vary
 arbiter eval --model llama3.2:3b --output eval/results/llama
 arbiter --config my-novel/arbiter.yaml eval    # use that project's llm and verify settings
 ```
 
 - The report shows the pass rate by case, category and tag, a confusion matrix of expected against actual verdicts, quote accuracy and timing. `--show-passing` lists the passing trials as well as the failures.
+- For book cases it also scores each stave's share of a book contract, lists the shares under a failed Book-section result, and shows what confirming problems changed for the comparisons.
+- When possible problems were read a second time, it scores the first readings alone and shows how many verdicts the later readings fixed and broke. A failed trial lists its readings. `--no-recheck` runs without them.
 - `--output DIR` also saves `report.json` and `report.txt`.
 - The cache is never used: every trial asks the model.
 - Run it from the Arbiter folder, or give `--corpus` the path to `eval/corpus`.
@@ -1052,14 +1064,14 @@ Options before the command name apply to every command:
 
 | Command | What it does |
 |---|---|
-| `verify [CHAPTER...]` | Check chapters and print the report. `--draft FILE --contracts FILE` checks one chapter with no project. Options: `--format text\|json`, `--problems-only`, `--timings`, `--fail-on never\|violated\|problems`, `--final`, `--no-cache`, `--strategy batched\|single`, `--allow-contract-errors`, and the model options. |
+| `verify [CHAPTER...]` | Check chapters and print the report. `--draft FILE --contracts FILE` checks one chapter with no project. Options: `--format text\|json`, `--problems-only`, `--timings`, `--fail-on never\|violated\|problems`, `--final`, `--no-cache`, `--strategy batched\|single`, `--no-recheck`, `--allow-contract-errors`, and the model options. |
 | `watch [CHAPTER...]` | Check, then re-check on every save. `--debounce MS`, `--poll`, and the options of `verify`, except `--fail-on`, `--draft`, `--contracts` and `--allow-contract-errors`. |
 | `chapters` | List the chapters: number, id, title, kind, words and placeholders, and the total against the book's words target. `--format json`. |
 | `show CHAPTER` | Print the chapter's text exactly as the model sees it. `--notes` lists the notes taken out. `--normalized` shows the form used to match quotes. |
 | `contracts [CHAPTER...]` | List the contracts of each chapter, the book file's targets, groups and contracts (with the chapters each selects), and any problems in the contract files. `--format json`. |
 | `init` | Create `arbiter.yaml`, contract files and a commented-out book file. `--neo LIBRARY [--book TITLE]`, `--folder DIR` or `--file MANUSCRIPT`; `--contracts-format md\|yaml`; and the model options. |
 | `doctor` | Check the setup. `--format json`, and the model options. Exit status 3 when the model cannot be used, 2 for other problems. |
-| `eval [CASE...]` | Score a model on the evaluation corpus. `--corpus DIR`, `--repeat N`, `--output DIR`, `--show-passing`, `--format`, `--strategy`, and the model options. |
+| `eval [CASE...]` | Score a model on the evaluation corpus. `--corpus DIR`, `--repeat N`, `--output DIR`, `--show-passing`, `--format`, `--strategy`, `--no-recheck`, and the model options. |
 
 The model options are `--backend ollama|openai-compatible|anthropic`, `-m`/`--model NAME`, `--base-url URL` and `--reasoning auto|low|medium|high|off`.
 

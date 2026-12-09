@@ -36,12 +36,14 @@ class ArbiterTest {
     @Test
     fun `verifies the legacy draft and contracts pair through the new interfaces`() = runTest {
         val (draft, contractsFile) = files()
-        // Both contracts are in the LOW reasoning tier, so the default verifier asks about them in one batch.
+        // Both contracts are in the LOW reasoning tier, so the default verifier asks about them in one batch. The
+        // partial verdict is then read a second time (decision 0504), which agrees.
         val llm = FakeLlmClient().enqueueText(
             """{"results":[""" +
                 """{"id":"c1","quotes":["Renick Val wiped the sweat"],"verdict":"fully_met","confidence":"high","note":""},""" +
                 """{"id":"c2","quotes":["The caravan had already gone"],"verdict":"partially_met","confidence":"medium","note":"implied"}""" +
                 """]}""",
+            """{"results":[{"id":"c1","quotes":["The caravan had already gone"],"verdict":"partially_met","confidence":"medium","note":""}]}""",
         )
         val arbiter = Arbiter(SingleFileSource(draft), SingleFileContractSource(contractsFile), llm)
 
@@ -54,7 +56,9 @@ class ArbiterTest {
         assertTrue(report.results.all { it.evidence.single().verified })
         assertEquals(listOf(contractsFile.toString()), report.contractSources)
         assertTrue(report.source.contains("draft.md"))
-        assertEquals(1, llm.requestCount)
+        assertEquals(listOf(VerificationStatus.PARTIAL, VerificationStatus.PARTIAL), report.results[1].readings)
+        assertEquals(2, llm.requestCount)
+        assertEquals(listOf(42, 43), llm.requests.map { it.options.seed })
 
         arbiter.close()
         assertTrue(llm.closed)

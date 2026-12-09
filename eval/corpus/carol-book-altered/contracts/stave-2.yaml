@@ -1,0 +1,15 @@
+# Contracts for A Christmas Carol, Stave II: The First of the Three Spirits.
+chapter: 2
+
+must_occur:
+  - "Scrooge sees his younger self left alone at school at Christmas time"
+  - "Scrooge watches old Fezziwig's Christmas Eve ball in the warehouse where he was apprenticed"
+
+must_not:
+  - "The Ghost shows Scrooge the Cratchit family's Christmas dinner"
+
+# Carried into Stave III as continuity facts.
+state_after:
+  scrooge:
+    location: "Scrooge is back in his own bedroom and has fallen into a heavy sleep"
+    spirit: "Scrooge has pressed the Spirit's extinguisher-cap down upon its head"

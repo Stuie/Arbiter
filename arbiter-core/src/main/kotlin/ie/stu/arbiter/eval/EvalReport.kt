@@ -31,6 +31,10 @@ import kotlinx.serialization.Serializable
  * @property timing time spent.
  * @property tokens LLM usage.
  * @property agreement status agreement between repetitions; null when [repeat] is 1.
+ * @property confirmation what confirming problems changed, over the results decided by comparing chapters in steps
+ *   (`see` and `across`, decision 0707); null when there were none.
+ * @property secondReadings what reading problem verdicts again changed (decision 0504); null when no verdict was
+ *   read more than once.
  * @property cases one report per case, in run order.
  * @property warnings corpus problems (expected paths without a contract, contracts without an expectation,
  *   contract-file errors) and chapter/contract warnings, prefixed with the case name.
@@ -53,6 +57,8 @@ data class EvalReport(
     val timing: TimingStats,
     val tokens: TokenStats,
     val agreement: AgreementStats? = null,
+    val confirmation: ConfirmationStats? = null,
+    val secondReadings: SecondReadingStats? = null,
     val cases: List<CaseReport>,
     val warnings: List<String> = emptyList(),
 ) {
@@ -60,8 +66,12 @@ data class EvalReport(
     val allTrials: List<Trial> get() = cases.flatMap { c -> c.runs.flatMap { it.trials } }
 
     companion object {
-        /** Current [schemaVersion]. */
-        const val SCHEMA_VERSION: Int = 1
+        /**
+         * Current [schemaVersion]. Version 2 (decision 0707) adds book cases: scoped trial paths, trial parts,
+         * comparison flags, chapter reports per run and [confirmation]; then each trial's readings and
+         * [secondReadings] (decision 0504).
+         */
+        const val SCHEMA_VERSION: Int = 2
     }
 }
 
@@ -130,7 +140,8 @@ enum class TrialOutcome {
 /**
  * One expected verdict checked in one run.
  *
- * @property path the contract path.
+ * @property path the contract path; in a book case, the key as written in `expected.yaml` (`book/canon[0]`,
+ *   `3/must_occur[1]`).
  * @property category the contract's category key (from the contract, else inferred from the path).
  * @property tags the expected verdict's tags.
  * @property description the contract's description, when the contract was found.
@@ -143,6 +154,12 @@ enum class TrialOutcome {
  * @property note the result's note, if any.
  * @property error the result's error message, for `ERROR` results.
  * @property missingReason why there is no result, for missing trials.
+ * @property parts for a Book-section result, each chapter's share, in reading order.
+ * @property compared true when the result was decided by comparing chapters in steps (`see`, `across`).
+ * @property dismissed true when that decision found a problem and confirmation dismissed it (the result is then a
+ *   pass with low confidence).
+ * @property readings the status of each reading when the verdict was read more than once (decision 0504), the
+ *   first reading first; empty otherwise.
  */
 @Serializable
 data class Trial(
@@ -159,6 +176,24 @@ data class Trial(
     val note: String? = null,
     val error: String? = null,
     val missingReason: String? = null,
+    val parts: List<TrialPart> = emptyList(),
+    val compared: Boolean = false,
+    val dismissed: Boolean = false,
+    val readings: List<VerificationStatus> = emptyList(),
+)
+
+/**
+ * One chapter's share of a Book-section result.
+ *
+ * @property chapter the chapter, as `3. Stave III: The Second of the Three Spirits`.
+ * @property status its share's status.
+ * @property note a short explanation, if any.
+ */
+@Serializable
+data class TrialPart(
+    val chapter: String,
+    val status: VerificationStatus,
+    val note: String? = null,
 )
 
 /**
@@ -167,17 +202,21 @@ data class Trial(
  * @property name the case name.
  * @property title the case title from `case.yaml`.
  * @property tags the case tags from `case.yaml`.
- * @property chapter the chapter that was verified, or null if the case could not be loaded.
+ * @property chapter the chapter that was verified, or null if the case could not be loaded or is a book case.
  * @property source the manuscript source description.
  * @property contractSources where the contracts came from.
- * @property contracts how many contracts the chapter's contract set has.
+ * @property contracts how many contracts the chapter's contract set has (0 for a book case).
  * @property error why the case could not be loaded or run at all, or null.
  * @property metrics metrics over the case's trials in every run.
  * @property runs one entry per repetition, in order.
- * @property unscored contract paths in the set that `expected.yaml` does not mention (not scored).
- * @property unmatched expected paths with no contract in the set (always missing).
+ * @property unscored contract paths in the set that `expected.yaml` does not mention (not scored); in a book case,
+ *   result keys (`3/must_occur[0]`, `3/book.canon[0]`, `book/canon[0]`) that no expected verdict scores.
+ * @property unmatched expected paths with no contract in the set (always missing); in a book case, expected keys
+ *   that no completed run produced.
  * @property agreement agreement between this case's repetitions; null when run once.
  * @property warnings the chapter's ingest warnings and the contract set's warnings.
+ * @property book true for a book case (decision 0707).
+ * @property chapters a book case's chapters, in reading order.
  */
 @Serializable
 data class CaseReport(
@@ -195,6 +234,8 @@ data class CaseReport(
     val unmatched: List<String> = emptyList(),
     val agreement: AgreementStats? = null,
     val warnings: List<String> = emptyList(),
+    val book: Boolean = false,
+    val chapters: List<ChapterRef> = emptyList(),
 )
 
 /**
@@ -203,13 +244,16 @@ data class CaseReport(
  * @property run 1-based repetition number.
  * @property error why the run did not complete (backend failure, eval aborted, case not loaded), or null.
  * @property metrics metrics over this run's trials.
- * @property durationMs the verifier's reported duration, when it produced a report.
- * @property llmCalls LLM calls made.
+ * @property durationMs the verifier's reported duration, when it produced a report; for a book case, the time of
+ *   the whole run.
+ * @property llmCalls LLM calls made, including a book case's comparison steps ([stepCalls]).
  * @property cacheHits results reused from the verifier's cache.
  * @property promptTokens prompt tokens reported, if any.
  * @property outputTokens output tokens reported, if any.
  * @property trials one per expected verdict, in `expected.yaml` order.
- * @property report the verifier's full chapter report (complete or partial), when kept.
+ * @property report the verifier's full chapter report (complete or partial), when kept; null for a book case.
+ * @property reports a book case's chapter reports, when kept.
+ * @property stepCalls LLM calls made by a book case's comparison steps.
  */
 @Serializable
 data class RunReport(
@@ -223,6 +267,8 @@ data class RunReport(
     val outputTokens: Long? = null,
     val trials: List<Trial>,
     val report: ChapterVerificationReport? = null,
+    val reports: List<ChapterVerificationReport> = emptyList(),
+    val stepCalls: Int = 0,
 )
 
 /**
@@ -340,4 +386,57 @@ data class Disagreement(
     val case: String,
     val path: String,
     val statuses: List<VerificationStatus>,
+)
+
+/**
+ * What confirmation changed for the results decided by comparing chapters in steps (decision 0707). A decision that
+ * finds a problem is read again against the passages, and may be dismissed; these counts compare the trials before
+ * and after that step. A problem is a VIOLATED result.
+ *
+ * @property comparisons trials of results decided in steps.
+ * @property dismissed of those, problems the decision found and confirmation dismissed.
+ * @property expectedPass trials whose preferred verdict is satisfied.
+ * @property falseAlarms of those, the ones reported VIOLATED.
+ * @property falseAlarmsBeforeConfirmation of those, the ones the decision judged a problem (reported, or dismissed).
+ * @property expectedProblem trials whose preferred verdict is violated.
+ * @property caught of those, the ones reported VIOLATED.
+ * @property caughtBeforeConfirmation of those, the ones the decision judged a problem (reported, or dismissed).
+ */
+@Serializable
+data class ConfirmationStats(
+    val comparisons: Int,
+    val dismissed: Int,
+    val expectedPass: Int,
+    val falseAlarms: Int,
+    val falseAlarmsBeforeConfirmation: Int,
+    val expectedProblem: Int,
+    val caught: Int,
+    val caughtBeforeConfirmation: Int,
+)
+
+/**
+ * What second readings changed (decision 0504). A problem verdict is read again at the next seed, and a third time
+ * when the first two readings disagree; these counts score each re-read trial's first reading as if it had been
+ * reported, and compare it with the verdict that was. Book-section results carry no readings: they are combined from
+ * the reported shares, and count as reported in both totals.
+ *
+ * @property reread trials whose verdict was read more than once.
+ * @property thirdReadings of those, the ones the first two readings disagreed on.
+ * @property changed of those, the ones whose reported status is not the first reading's.
+ * @property fixed trials the first reading got wrong and the reported verdict gets right.
+ * @property broken trials the first reading got right and the reported verdict gets wrong.
+ * @property trials every trial.
+ * @property passedFirstReadings trials that would have passed with first readings only.
+ * @property passed trials that passed.
+ */
+@Serializable
+data class SecondReadingStats(
+    val reread: Int,
+    val thirdReadings: Int,
+    val changed: Int,
+    val fixed: Int,
+    val broken: Int,
+    val trials: Int,
+    val passedFirstReadings: Int,
+    val passed: Int,
 )

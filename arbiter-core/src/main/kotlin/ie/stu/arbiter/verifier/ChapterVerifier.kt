@@ -35,6 +35,8 @@ enum class VerificationStrategy {
  * @property llmOptions the base options for every request (temperature, seed, context size from the config).
  *   The verifier copies them per call, setting `reasoning` from [reasoning]/[reasoningOff] and choosing
  *   `maxOutputTokens` itself when this leaves it null; the `reasoning` field here is ignored.
+ * @property recheck whether PARTIAL and VIOLATED verdicts are read again at the next seed, with a
+ *   third reading when the first two disagree (decision 0504). Set from `verify.recheck`.
  */
 data class VerifyOptions(
     val strategy: VerificationStrategy = VerificationStrategy.BATCHED,
@@ -43,6 +45,7 @@ data class VerifyOptions(
     val reasoning: ReasoningEffort? = null /* null = by category tier */,
     val reasoningOff: Boolean = false,
     val llmOptions: LlmOptions = LlmOptions(),
+    val recheck: Boolean = true,
 ) {
     init {
         require(maxBatchSize >= 1) { "maxBatchSize must be >= 1 but was $maxBatchSize" }

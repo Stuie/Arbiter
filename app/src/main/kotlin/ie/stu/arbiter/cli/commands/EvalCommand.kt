@@ -94,7 +94,7 @@ class EvalCommand(env: CliEnvironment) : ArbiterCommand("eval", env) {
             val progress = EvalProgress(console)
             var report: EvalReport? = null
             var caseFailures = 0
-            EvalRunner(verifier).run(loaded, options, corpus = corpusDir.toString()).collect { event ->
+            EvalRunner(verifier, llm = client).run(loaded, options, corpus = corpusDir.toString()).collect { event ->
                 progress.on(event)
                 if (event is EvalEvent.CaseFailed) caseFailures++
                 if (event is EvalEvent.Completed) report = event.report

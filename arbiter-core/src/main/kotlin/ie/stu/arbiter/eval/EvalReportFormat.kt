@@ -26,7 +26,8 @@ object EvalReportFormat {
 
     /**
      * The report as text: a header, per-case results, metrics by category and tag, the confusion matrix,
-     * evidence, timing, tokens, agreement, every failed or missing trial, and warnings.
+     * evidence, timing, tokens, agreement, what confirmation changed for comparisons, what second readings changed,
+     * every failed or missing trial (with a book result's chapter shares and a verdict's readings), and warnings.
      *
      * @param showPassing also list the trials that passed.
      */
@@ -54,6 +55,7 @@ object EvalReportFormat {
             append("${m.passed}/${m.trials}".padStart(7)).append("  ").append(pct(m.passRate).padStart(6))
             if (time != null) append("  ").append(duration(time).padStart(8))
             if (tokens != null) append("  ").append("${grouped(tokens)} prompt tok")
+            if (c.book) append("  book of ${c.chapters.size} chapter${plural(c.chapters.size)}")
             if (c.error != null) append("  ERROR: ").append(c.error)
             appendLine()
         }
@@ -96,6 +98,22 @@ object EvalReportFormat {
             }
         }
 
+        report.confirmation?.let { k ->
+            section("Comparisons in steps: what confirmation changed")
+            appendLine("  ${k.comparisons} comparison trial${plural(k.comparisons)}; ${k.dismissed} problem${plural(k.dismissed)} dismissed on a closer look")
+            appendLine("  false alarms (expected a pass):    ${k.falseAlarms}/${k.expectedPass} reported; ${k.falseAlarmsBeforeConfirmation}/${k.expectedPass} before confirmation")
+            appendLine("  problems found (expected violated): ${k.caught}/${k.expectedProblem} reported; ${k.caughtBeforeConfirmation}/${k.expectedProblem} before confirmation")
+        }
+
+        report.secondReadings?.let { s ->
+            section("Second readings: what reading possible problems again changed")
+            appendLine(
+                "  ${s.reread} verdict${plural(s.reread)} read again; ${s.thirdReadings} needed a third reading; " +
+                    "${s.changed} changed",
+            )
+            appendLine("  first readings alone: ${s.passedFirstReadings}/${s.trials} passed; reported: ${s.passed}/${s.trials} (${s.fixed} fixed, ${s.broken} broken)")
+        }
+
         val listed = report.cases.flatMap { c ->
             c.runs.flatMap { r ->
                 r.trials.filter { showPassing || it.outcome != TrialOutcome.PASS }.map { Triple(c, r, it) }
@@ -119,6 +137,13 @@ object EvalReportFormat {
                 trial.error?.let { appendLine("       error: $it") }
                 trial.missingReason?.let { appendLine("       why missing: $it") }
                 if (trial.outcome == TrialOutcome.FAIL) trial.note?.let { appendLine("       note: $it") }
+                if (trial.dismissed) appendLine("       a first reading found a problem; confirmation dismissed it")
+                if (trial.readings.isNotEmpty()) appendLine("       readings: ${trial.readings.joinToString(", ") { it.name.lowercase() }}")
+                if (trial.outcome == TrialOutcome.FAIL) {
+                    for (part in trial.parts) {
+                        appendLine("       ${part.chapter}: ${part.status.name.lowercase()}" + (part.note?.let { " ($it)" } ?: ""))
+                    }
+                }
             }
         }
 

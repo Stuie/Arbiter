@@ -51,19 +51,31 @@ class BackendOptions : OptionGroup("Model options") {
     fun applyTo(project: Project): Project = project.copy(config = project.config.copy(llm = applyTo(project.config.llm)))
 }
 
-/** `--strategy`: override `verify.strategy` for one run. `eval` uses this group alone (it never uses the cache). */
+/**
+ * `--strategy` and `--no-recheck`: override `verify.strategy` and `verify.recheck` for one run. `eval` uses this
+ * group alone (it never uses the cache).
+ */
 open class StrategyOptions : OptionGroup("Verification options") {
     val strategy: VerificationStrategy? by option(
         "--strategy",
         help = "batched: several contracts per model call (default); single: one contract per call",
     ).choice("batched" to VerificationStrategy.BATCHED, "single" to VerificationStrategy.SINGLE)
 
-    /** [project] with the strategy override applied to its `verify` section. */
+    val noRecheck: Boolean by option(
+        "--no-recheck",
+        help = "Ask the model once about each contract: do not read possible problems a second time (verify.recheck)",
+    ).flag()
+
+    /** [project] with the overrides applied to its `verify` section. */
     fun applyTo(project: Project): Project = project.copy(config = applyTo(project.config))
 
-    /** [config] with the strategy override applied to its `verify` section. */
-    fun applyTo(config: ProjectConfig): ProjectConfig =
-        strategy?.let { config.copy(verify = config.verify.copy(strategy = it)) } ?: config
+    /** [config] with the overrides applied to its `verify` section. */
+    fun applyTo(config: ProjectConfig): ProjectConfig {
+        var verify = config.verify
+        strategy?.let { verify = verify.copy(strategy = it) }
+        if (noRecheck) verify = verify.copy(recheck = false)
+        return config.copy(verify = verify)
+    }
 }
 
 /** `--strategy` and `--no-cache`, for the commands that use the result cache (`verify`, `watch`). */

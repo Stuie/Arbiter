@@ -59,6 +59,54 @@ class VerifyCommandTest {
     }
 
     @Test
+    fun `a possible problem is read again unless recheck is turned off`() {
+        val partly = Answer("partially_met", listOf("Mara found the forged letter under the bar"))
+        val missing = { path: String -> if (path == "must_occur[0]") partly else CliTestSupport.allMet(path) }
+
+        // One LOW and one MEDIUM call, then the partial verdict is read again at the next seed (decision 0504).
+        project(dir)
+        val llm = model(missing)
+        val verbose = cli(dir, llm).run("--verbose", "verify", "--no-cache")
+        assertEquals(1, verbose.statusCode, verbose.output)
+        assertContains(verbose.stderr, "  Asking again about 1 possible problem...")
+        assertEquals(listOf(42, 42, 43), llm.requests.map { it.options.seed })
+
+        val report = json.parseToJsonElement(cli(dir, model(missing)).run("verify", "--no-cache", "--format", "json").stdout).jsonObject
+        val result = report.getValue("reports").jsonArray.single().jsonObject.getValue("results").jsonArray.map { it.jsonObject }
+            .single { it.getValue("contract").jsonObject.getValue("path").jsonPrimitive.content == "must_occur[0]" }
+        assertEquals(listOf("PARTIAL", "PARTIAL"), result.getValue("readings").jsonArray.map { it.jsonPrimitive.content })
+
+        val once = model(missing)
+        assertEquals(1, cli(dir, once).run("verify", "--no-cache", "--no-recheck").statusCode)
+        assertEquals(2, once.requestCount)
+
+        project(dir, extraYaml = "verify:\n  recheck: false\n")
+        val configured = model(missing)
+        assertEquals(1, cli(dir, configured).run("verify", "--no-cache").statusCode)
+        assertEquals(2, configured.requestCount)
+    }
+
+    @Test
+    fun `a pass that one of three readings disputed shows why, without verbose`() {
+        project(dir)
+        // Partial at seed 42 only: the second and third readings find it met.
+        val llm = FakeLlmClient().respondWith { request ->
+            CliTestSupport.reply(request) { path ->
+                if (path == "must_occur[0]" && request.options.seed == 42) {
+                    Answer("partially_met", listOf("Mara found the forged letter under the bar"))
+                } else {
+                    CliTestSupport.allMet(path)
+                }
+            }
+        }
+        val result = cli(dir, llm).run("verify", "--no-cache")
+        assertEquals(0, result.statusCode, result.output)
+        assertContains(result.stdout, "  PASS       Mara finds the forged letter  (medium confidence)\n")
+        assertContains(result.stdout, "Arbiter: read three times (partial, satisfied, satisfied), and two of the three agree.")
+        assertEquals(listOf(42, 42, 43, 44), llm.requests.map { it.options.seed })
+    }
+
+    @Test
     fun `color always colours the report, and never keeps it plain on a colour terminal`() {
         project(dir)
         val always = cli(dir).run("--color", "always", "verify")

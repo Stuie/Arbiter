@@ -40,6 +40,9 @@ data class ChapterCache(
  *   Spans are not stored: they are re-located in the current text whenever the entry is reused.
  * @property note the result's note (including any note Arbiter added).
  * @property verifiedAt ISO-8601 instant the verdict was produced, for diagnostics.
+ * @property readings `VerificationResult.readings`: empty when the verdict was read once. A cached PARTIAL or
+ *   VIOLATED verdict with no readings has not had its second reading yet (it was cached before re-checks existed, with re-checks
+ *   off, or before a re-check could finish), so a run with re-checks on reads it again (decision 0504).
  */
 @Serializable
 data class CacheEntry(
@@ -50,6 +53,7 @@ data class CacheEntry(
     val evidence: List<CachedQuote> = emptyList(),
     val note: String? = null,
     val verifiedAt: String? = null,
+    val readings: List<VerificationStatus> = emptyList(),
 ) {
     companion object {
         /**
@@ -74,6 +78,7 @@ data class CacheEntry(
                 evidence = result.evidence.map { CachedQuote(it.quote, it.verified) },
                 note = result.note,
                 verifiedAt = verifiedAt,
+                readings = result.readings,
             )
         }
     }

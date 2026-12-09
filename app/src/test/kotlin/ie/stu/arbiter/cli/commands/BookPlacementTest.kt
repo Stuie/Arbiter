@@ -106,8 +106,9 @@ class BookPlacementTest {
         assertContains(out, "  PASS       Continuity: each chapter's state after holds in the next  (1 fact carried into the next chapter)\n")
         // Chapter 2 gets its own contract, two book contracts, a first-in twin and a continuity fact.
         assertContains(result.stderr, "Checking 2/3: Chapter 2 (1 contract + 4 for the book)")
-        // One LOW and one MEDIUM call per chapter, book contracts included.
-        assertEquals(6, llm.requestCount)
+        // One LOW and one MEDIUM call per chapter, book contracts included, and one more to read the early forger in 2
+        // again (decision 0504); not-found shares are read once.
+        assertEquals(7, llm.requestCount)
         assertFalse(out.contains("book.must"), "derived paths stay out of the chapter reports")
 
         val report = json.parseToJsonElement(cli(dir, storyModel()).run("verify", "--format", "json").stdout).jsonObject

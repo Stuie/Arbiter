@@ -28,3 +28,10 @@ dependencies {
     testImplementation(libs.kotlinxCoroutinesTest)
     testImplementation(libs.ktorClientMock)
 }
+
+tasks.test {
+    // EvalCorpusTest and EvalCorpusIntegrationTest read the committed corpus: an edit to a case reruns them.
+    inputs.dir(rootProject.layout.projectDirectory.dir("eval/corpus"))
+        .withPropertyName("evalCorpus")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}

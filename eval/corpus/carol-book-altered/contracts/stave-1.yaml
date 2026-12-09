@@ -1,0 +1,12 @@
+# Contracts for A Christmas Carol, Stave I: Marley's Ghost.
+chapter: 1
+
+must_occur:
+  - "Scrooge's nephew calls at the counting-house to wish him a merry Christmas and invite him to dinner, and Scrooge refuses"
+  - "Marley's Ghost tells Scrooge he will be haunted by three Spirits"
+
+# Carried into Stave II as continuity facts (book.md, "Continuity").
+state_after:
+  scrooge:
+    location: "Scrooge is in bed and asleep, still in his clothes"
+    expects: "Scrooge has been told to expect the first Spirit when the bell tolls One"

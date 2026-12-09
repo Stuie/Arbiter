@@ -115,6 +115,9 @@ data class Evidence(
  * @property durationMs wall-clock time spent producing this result in this run (for a batched call, the
  *   batch's duration divided evenly is acceptable); null for cache hits or when unknown.
  * @property error why no verdict could be reached; set exactly when [status] is [VerificationStatus.ERROR].
+ * @property readings the status of each reading when the model was asked more than once (decision 0504): a problem
+ *   verdict is read a second time, and a third when the first two disagree. The first reading comes first. Empty
+ *   when the verdict was read once.
  */
 @Serializable
 data class VerificationResult(
@@ -126,6 +129,7 @@ data class VerificationResult(
     val fromCache: Boolean = false,
     val durationMs: Long? = null,
     val error: String? = null,
+    val readings: List<VerificationStatus> = emptyList(),
 ) {
     companion object {
         /** An [VerificationStatus.ERROR] result with [Confidence.LOW] and the given explanation. */

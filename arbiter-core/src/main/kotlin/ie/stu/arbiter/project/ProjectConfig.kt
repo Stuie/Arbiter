@@ -47,6 +47,7 @@ data class ProjectConfig(
             seed = llm.seed,
             contextTokens = llm.contextTokens,
         ),
+        recheck = verify.recheck,
     )
 
     companion object {
@@ -247,12 +248,15 @@ enum class ReasoningSetting(val effort: ReasoningEffort?) {
  * @property strategy batched (default) or one contract per call.
  * @property maxBatch most contracts per LLM call in batched mode (1..100).
  * @property failOn CLI exit-code threshold; see [FailOn].
+ * @property recheck read PARTIAL and VIOLATED verdicts again at the next seed, and a third time when the first two readings
+ *   disagree (decision 0504).
  */
 @Serializable
 data class VerifyConfig(
     val strategy: VerificationStrategy = VerificationStrategy.BATCHED,
     @SerialName("max_batch") val maxBatch: Int = 12,
     @SerialName("fail_on") val failOn: FailOn = FailOn.PROBLEMS,
+    val recheck: Boolean = true,
 )
 
 /** Which results make the CLI exit with code 1 (decision 0009). */

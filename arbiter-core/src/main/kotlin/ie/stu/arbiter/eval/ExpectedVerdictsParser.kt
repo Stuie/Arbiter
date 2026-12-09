@@ -28,6 +28,10 @@ import ie.stu.arbiter.model.VerificationStatus
  * ```
  * Statuses are `satisfied`, `partial`, `not_found`, `violated`, case-insensitively, with `-` or a space allowed
  * for `_`. `error` is never acceptable.
+ *
+ * In a book case (decision 0707) every key is scoped: `book/<path>` for a result of the Book section,
+ * `<chapter>/<path>` for a result of a chapter (`3/must_occur[0]`, `3/book.canon[0]`). The scope is everything
+ * before the first `/`.
  */
 object ExpectedVerdictsParser {
 
@@ -37,10 +41,11 @@ object ExpectedVerdictsParser {
      * Parses [text]. An empty document yields an empty list.
      *
      * @param file display name of the file, used in error messages.
+     * @param scoped true for a book case, whose keys are `scope/path`.
      * @throws ConfigException for malformed YAML, unknown statuses or keys, `error` as a status, duplicate paths,
-     *   or an entry without statuses. The message names the file and line.
+     *   an entry without statuses, or (with [scoped]) a key without a scope. The message names the file and line.
      */
-    fun parse(text: String, file: String = EvalCorpus.EXPECTED_FILE): List<ExpectedVerdict> {
+    fun parse(text: String, file: String = EvalCorpus.EXPECTED_FILE, scoped: Boolean = false): List<ExpectedVerdict> {
         val root = try {
             Yaml.default.parseToYamlNode(text)
         } catch (e: EmptyYamlDocumentException) {
@@ -54,11 +59,28 @@ object ExpectedVerdictsParser {
         }
         val seen = HashSet<String>()
         return root.entries.map { (key, value) ->
-            val path = key.content.trim()
-            if (path.isEmpty()) throw problem(file, key, "empty contract path")
-            if (!seen.add(path)) throw problem(file, key, "contract path '$path' is listed twice")
-            entry(file, path, key, value)
+            val written = key.content.trim()
+            if (written.isEmpty()) throw problem(file, key, "empty contract path")
+            val (scope, path) = if (scoped) split(file, key, written) else null to written
+            val normalized = if (scope == null) path else "$scope/$path"
+            if (!seen.add(normalized)) throw problem(file, key, "contract path '$normalized' is listed twice")
+            entry(file, path, key, value).copy(scope = scope)
         }
+    }
+
+    /** `3/must_occur[0]` → (`3`, `must_occur[0]`); `Book/canon[0]` → (`book`, `canon[0]`). */
+    private fun split(file: String, node: YamlNode, key: String): Pair<String, String> {
+        val slash = key.indexOf('/')
+        val scope = if (slash < 0) "" else key.substring(0, slash).trim()
+        val path = if (slash < 0) "" else key.substring(slash + 1).trim()
+        if (scope.isEmpty() || path.isEmpty()) {
+            throw problem(
+                file, node,
+                "'$key' needs a scope in a book case: 'book/<path>' for the Book section, or '<chapter>/<path>' " +
+                    "for a chapter (its number, id or title)",
+            )
+        }
+        return (if (scope.equals(ExpectedVerdict.BOOK_SCOPE, ignoreCase = true)) ExpectedVerdict.BOOK_SCOPE else scope) to path
     }
 
     /** Parses one status name (`satisfied`, `partial`, `not_found`, `violated`), or null if it is not one. */
