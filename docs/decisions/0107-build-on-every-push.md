@@ -16,7 +16,7 @@ Nothing ran the tests when a branch was pushed to GitHub, and they had only ever
   - The build runs without the Gradle daemon. On the first run, the daemon that stayed alive on Windows still held Gradle's lock files, so tar could not read them and the cache was not saved. Linux's locks don't block reading, so its cache saved (about 620 MB).
 - **Saving minutes:**
   - a newer push to a branch cancels that branch's run still in progress;
-  - pushes that change only `docs/decisions/`, `docs/plan/`, `docs/eval/` or `.idea/` are not built, because no test reads them;
+  - pushes that change only `CLAUDE.md`, `docs/decisions/`, `docs/plan/`, `docs/eval/` or `.idea/` are not built, because no test reads them;
   - each job stops after 30 minutes.
 - **One push, both results:** `fail-fast: false` and `--continue` let both systems and both modules finish. When something fails, the test reports are kept as an artifact for 7 days.
 - **No secrets:** the tests never call a model.

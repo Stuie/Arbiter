@@ -4,8 +4,9 @@ name: Build
 
 on:
   push:
-    # Decision records, plans and eval write-ups are not read by any test.
+    # Agent instructions, decision records, plans and eval write-ups are not read by any test.
     paths-ignore:
+      - 'CLAUDE.md'
       - 'docs/decisions/**'
       - 'docs/plan/**'
       - 'docs/eval/**'
