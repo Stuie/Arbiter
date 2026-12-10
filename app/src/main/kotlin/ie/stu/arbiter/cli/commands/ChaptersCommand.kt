@@ -31,6 +31,8 @@ internal fun ArbiterCommand.formatOption() = option("--format", "-f", help = "te
  */
 class ChaptersCommand(env: CliEnvironment) : ArbiterCommand("chapters", env) {
 
+    override val seeAlso: List<String> = listOf("sources", "ingest")
+
     override val helpText: String =
         "List the chapters Arbiter finds, in reading order.\n\n" +
             "Shows each chapter's number, id, title, kind, word count and placeholders. Use the number, id or title " +

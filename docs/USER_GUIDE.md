@@ -1,8 +1,8 @@
 # Arbiter user guide
 
-This guide covers everything Arbiter can do. The [README](../README.md) is the short version.
+This guide covers everything Arbiter can do. The [README](../README.md) is the short version, with a step-by-step guide to [writing contracts](../README.md#writing-contracts). The same help is built into Arbiter: `arbiter help` lists the topics (see [Help in the terminal](#help-in-the-terminal)). Developers connecting another book format or tool: see [Integrating](INTEGRATING.md).
 
-- [Getting started](#getting-started)
+- [Getting started](#getting-started): what you need, the first run, help in the terminal
 - [Setting up a project](#setting-up-a-project): Neo, a folder of chapters, one file, a split manuscript, Word, no setup
 - [Contracts](#contracts): categories, the Markdown checklist, YAML, comparing with another chapter (`see`), outline cards
 - [The whole book](#the-whole-book): book files, word and chapter targets, groups, placements, canon, continuity, comparisons across chapters, `--final`
@@ -101,6 +101,28 @@ OK       Cache           ...\pride-ch01\.arbiter\cache (created on the first sav
 
 Ready: no problems found.
 ```
+
+### Help in the terminal
+
+Arbiter carries its own guides, so they are there in a bundle without this folder:
+
+```
+arbiter help              # the list of topics
+arbiter help contracts    # chapter contract files: categories, Markdown and YAML
+arbiter help book         # book files: targets, groups, placements, canon, continuity
+arbiter help writing      # how to write contracts that check well, with examples
+arbiter help agents       # for AI assistants helping you write contracts
+arbiter help sources      # manuscripts: Neo, chapter folders, Markdown, text and Word
+arbiter help ingest       # leaving notes and markers out of the text the model reads
+arbiter help config       # every setting in arbiter.yaml
+arbiter help report       # verdicts, evidence, the cache, exit codes and JSON
+arbiter help integrate    # connecting another book format or tool
+arbiter help all          # every topic, one after another
+```
+
+`arbiter COMMAND --help` (or `arbiter help COMMAND`) lists a command's options, and ends with the topics to read next.
+
+An AI assistant that can run commands, such as Claude Code, can help you write contract files from your notes. Ask it to begin with `arbiter help agents`, which tells it how to find your chapters, what to ask you, how to write and check the files, and not to run the model without your agreement.
 
 ---
 
@@ -262,7 +284,7 @@ Each requirement is one *contract* and gets its own verdict. A contract is known
 
 A `canon` fact is checked like a `must_not`, the other way round: the chapter passes unless it contradicts the fact, so a chapter that never mentions Ilse's eyes passes. A change the chapter shows happening, or a character who lies or is mistaken, is not a contradiction. Canon facts usually belong in the book file (see [The whole book](#the-whole-book)), so they apply to every chapter.
 
-Write contracts as plain statements a reader could check: "Mara finds the forged letter", not "the letter thing". Write `must_not` contracts as the thing to avoid: "No exposition dump about the war", or simply "Exposition dump about the war". Arbiter warns about a `must_not` that reads like a goal ("Keep the pace up"), because it would be checked the wrong way round.
+Write contracts as plain statements a reader could check: "Mara finds the forged letter", not "the letter thing". Write `must_not` contracts as the thing to avoid: "No exposition dump about the war", or simply "Exposition dump about the war". Arbiter warns about a `must_not` that reads like a goal ("Keep the pace up"), because it would be checked the wrong way round. The README's [What makes a contract check well](../README.md#what-makes-a-contract-check-well) and `arbiter help writing` have more advice, with examples, and a worked example of turning notes into contracts.
 
 ### Where contract files go, and which chapter they belong to
 
@@ -289,7 +311,7 @@ chapter: the-harbour
 
 ## Must establish
 ### Protagonist
-- Renick's name
+- Renick runs the harbour office alone
 - trait: stubborn, but fair to the people who work for him
 ### World
 - The harbour tax is paid in salt
@@ -331,7 +353,7 @@ chapter: the-harbour
 
 must_establish:
   protagonist:
-    - name: "Renick's name"
+    - name: "Renick runs the harbour office alone"
     - trait: "Stubborn, but fair to the people who work for him"
   world:
     - "The harbour tax is paid in salt"
@@ -1105,7 +1127,8 @@ Options before the command name apply to every command:
 | `init` | Create `arbiter.yaml`, contract files and a commented-out book file. `--neo LIBRARY [--book TITLE]`, `--folder DIR` or `--file MANUSCRIPT`; `--contracts-format md\|yaml`; and the model options. |
 | `doctor` | Check the setup. `--format json`, and the model options. Exit status 3 when the model cannot be used, 2 for other problems. |
 | `eval [CASE...]` | Score a model on the evaluation corpus. `--corpus DIR`, `--repeat N`, `--output DIR`, `--show-passing`, `--format`, `--strategy`, `--no-recheck`, and the model options. |
+| `help [TOPIC...]` | Print a help topic (`contracts`, `book`, `writing`, `agents`, `sources`, `ingest`, `config`, `report`, `integrate`), `all` of them, or a command's options. With no topic, lists them. Needs no project. |
 
 The model options are `--backend ollama|openai-compatible|anthropic`, `-m`/`--model NAME`, `--base-url URL` and `--reasoning auto|low|medium|high|off`.
 
-`arbiter <command> --help` shows every option of a command.
+`arbiter <command> --help` shows every option of a command, and `arbiter help` the [help topics](#help-in-the-terminal).

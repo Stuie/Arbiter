@@ -10,6 +10,7 @@ import com.github.ajalt.clikt.core.context
 import com.github.ajalt.clikt.core.parse
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.core.terminal
+import com.github.ajalt.clikt.core.theme
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
 import com.github.ajalt.clikt.parameters.options.option
@@ -21,6 +22,7 @@ import ie.stu.arbiter.cli.commands.ChaptersCommand
 import ie.stu.arbiter.cli.commands.ContractsCommand
 import ie.stu.arbiter.cli.commands.DoctorCommand
 import ie.stu.arbiter.cli.commands.EvalCommand
+import ie.stu.arbiter.cli.commands.HelpCommand
 import ie.stu.arbiter.cli.commands.InitCommand
 import ie.stu.arbiter.cli.commands.ShowCommand
 import ie.stu.arbiter.cli.commands.VerifyCommand
@@ -61,14 +63,30 @@ class ArbiterCli private constructor(private val env: CliEnvironment) : CliktCom
 
     init {
         versionOption(env.version, names = setOf("--version"), message = { "arbiter $it" })
-        context { helpOptionNames = setOf("-h", "--help") }
+        context {
+            helpOptionNames = setOf("-h", "--help")
+            helpFormatter = { ArbiterHelpFormatter(it) }
+        }
     }
 
     override fun help(context: Context): String =
-        "Checks that the chapters of a manuscript fulfil their narrative contracts, using a language model " +
-            "that runs on your own computer (or a cloud model if you choose).\n\n" +
-            "Run 'arbiter init' to set up a project, 'arbiter doctor' to check the setup, and 'arbiter verify' " +
-            "to check your chapters. See docs/USER_GUIDE.md for the details."
+        "Checks that the chapters of a manuscript do what you planned. For each chapter you write contracts: " +
+            "what the reader must learn, what must happen, what the prose must achieve or avoid, and where " +
+            "things stand at the end. A book file adds requirements on the whole book. Arbiter asks a language " +
+            "model about each contract and reports a verdict with quotes from your text. The model runs on your " +
+            "own computer unless you choose a cloud one.\n\n" +
+            "Start with 'arbiter init' to set up a project, then 'arbiter contracts' to see what Arbiter read " +
+            "from your contract files, 'arbiter doctor' to check the setup, and 'arbiter verify' to check your " +
+            "chapters."
+
+    /** The help topics, shown after the command list (decision 0860). Printed as written by [ArbiterHelpFormatter]. */
+    override fun helpEpilog(context: Context): String = buildString {
+        appendLine(context.theme.style("warning")("Help topics") + " (arbiter help TOPIC):")
+        append(HelpCommand.topicList(indent = "  "))
+        appendLine()
+        appendLine("AI assistants helping an author: read 'arbiter help agents' before writing")
+        appendLine("contract files. Each command's options: arbiter COMMAND --help.")
+    }.trimEnd()
 
     override fun run() {
         applyColor(color)
@@ -121,6 +139,7 @@ class ArbiterCli private constructor(private val env: CliEnvironment) : CliktCom
             InitCommand(env),
             DoctorCommand(env),
             EvalCommand(env),
+            HelpCommand(env),
         )
     }
 }

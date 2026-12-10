@@ -30,6 +30,8 @@ import kotlinx.serialization.json.putJsonArray
  */
 class DoctorCommand(env: CliEnvironment) : ArbiterCommand("doctor", env) {
 
+    override val seeAlso: List<String> = listOf("config", "sources")
+
     override val helpText: String =
         "Check the setup: project file, manuscript, contracts, model backend, model, context window and cache.\n\n" +
             "Run it after 'arbiter init', after changing arbiter.yaml, or whenever verify fails in a way you do not " +

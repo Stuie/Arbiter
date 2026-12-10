@@ -21,7 +21,7 @@ class ArbiterCliTest {
     fun `help lists every command`() {
         val result = cli(dir).run("--help")
         assertEquals(0, result.statusCode)
-        listOf("verify", "watch", "chapters", "show", "contracts", "init", "doctor", "eval").forEach {
+        listOf("verify", "watch", "chapters", "show", "contracts", "init", "doctor", "eval", "help").forEach {
             assertContains(result.stdout, "  $it ")
         }
     }

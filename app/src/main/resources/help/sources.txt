@@ -1,0 +1,127 @@
+MANUSCRIPTS: WHERE ARBITER READS THE CHAPTERS
+
+A project is a folder holding arbiter.yaml, the contract files (contracts/)
+and Arbiter's cache (.arbiter/cache/). The manuscript can live anywhere:
+arbiter.yaml says where, under 'source:'. Arbiter only ever reads the
+manuscript; it never writes to it.
+
+Commands find the project by looking for arbiter.yaml in the current folder,
+then in each folder above it. '--config PATH', before the command, names an
+arbiter.yaml (or the folder holding one) instead.
+
+
+SETTING UP A PROJECT
+
+  Run 'arbiter init' in the folder that should become the project, and
+  choose one manuscript:
+
+      arbiter init --neo LIBRARY [--book TITLE]    a Neo book
+      arbiter init --folder DIR                    a folder of chapter folders
+      arbiter init --file manuscript.md            a Markdown or text file
+      arbiter init --file manuscript.docx          a Word file
+
+  'init' reads the manuscript first, and writes nothing if it cannot. Then
+  it writes arbiter.yaml, an empty contract file per chapter in contracts/
+  (--contracts-format yaml for YAML instead of Markdown), and a book file
+  with every example commented out. It never overwrites a file, and refuses
+  to run inside a Neo library. It also takes the model options (--backend,
+  --model, ...) and writes them into arbiter.yaml.
+
+  Then check what Arbiter found:
+
+      arbiter chapters          number, id, title, kind, words, placeholders
+      arbiter show 3            chapter 3's text, as the model reads it
+      arbiter show 3 --notes    ... followed by the notes taken out of it
+
+
+KINDS OF MANUSCRIPT ('source.type')
+
+  neo
+      A Neo library. 'path' is the library folder; 'book' is the book's
+      title or its book-... folder name (needed when the library holds more
+      than one book). Chapters are Neo's story chapters in Neo's order,
+      prologue and epilogue included; front and back matter and part pages
+      are skipped. Ids are Neo's own (ch-...).
+      - Ghost text (Neo's suggested paragraphs) is always left out.
+      - Placeholders are left out of the text and counted; each report says
+        how many remain.
+      - Footnotes are left out of the text and kept as notes.
+      - Outline cards become contracts (outline.chapter, outline.<section>).
+      - Screenplays are refused: Arbiter checks prose.
+
+  folder
+      A folder of chapter folders: chapters/01/draft.md, chapters/02/...
+      Each subfolder holding draft.md or draft.txt, or only a contract file,
+      is a chapter, in natural order of folder name (2 before 10). Its id is
+      the folder name. A contracts.md, contracts.yaml or contracts.yml in a
+      chapter's folder applies to that chapter. Works with no arbiter.yaml:
+      run Arbiter in the folder that holds chapters/.
+
+  file
+      One .md or .txt file is exactly one chapter. Headings inside it start
+      sections.
+
+  markdown
+      One Markdown or text manuscript, split into chapters at its headings:
+          split: auto        the default; see below
+          split: heading1    each '# Heading' starts a chapter
+          split: heading2    each '## Heading' starts a chapter
+          split: pattern     each line matching 'split_pattern', a regular
+                             expression, such as "^Chapter \\d+"
+          split: none        the whole file is one chapter
+      'auto' uses the first rule that fits: if every # heading is a part
+      (Part, Book, Volume, Act, ...) and there are two or more ## headings,
+      chapters are the ## headings; else two or more # headings are the
+      chapters; else two or more ## headings; else a single # or ## heading
+      starts the one chapter; with no headings, the file is one chapter.
+      - The heading is the chapter's title and is not part of its text.
+        Smaller headings inside a chapter start sections.
+      - A chapter's id is its title in lower case with dashes ('# The
+        Harbour' gives the-harbour), made unique with -2, -3. Titles that
+        start with Prologue or Epilogue make that kind of chapter.
+      - Text before the first chapter heading, or under a part heading,
+        belongs to no chapter. When it holds prose, the next chapter carries
+        a warning saying how many words were left out.
+
+  docx
+      One Word manuscript, split as for markdown: Heading 1 and Heading 2
+      (and styles based on them) play the part of # and ##.
+      - Tracked changes are read as if accepted: insertions in, deletions
+        out.
+      - Comments, footnotes and endnotes are left out of the text and kept
+        as notes. Hidden text is left out.
+      - Text in tables is read; text boxes and drawings are not.
+
+  No project at all: a folder holding draft.md and contracts.md (or
+  contracts.yaml) is one chapter with its contracts. Or name both files:
+      arbiter verify --draft chapter.md --contracts plan.yaml
+
+
+NUMBERS, IDS AND TITLES
+
+  Commands take chapters by number, id or title: 'arbiter verify 3',
+  'arbiter verify salt-works', 'arbiter verify "Salt Works"'. A number is a
+  position in reading order (a prologue counts), so it moves when chapters
+  are added or reordered. An id does not, except in a Markdown or Word
+  manuscript, where it comes from the title. Contract files should name
+  chapters by id.
+
+
+PLANNING A BOOK BEFORE IT IS WRITTEN
+
+  Contracts can come before the prose. A chapter with no text yet is listed,
+  and its contracts are SKIPPED (never failures) until it has text:
+  - a Markdown manuscript of headings only ('# The Ferry', '# Salt Works',
+    ...) has one empty chapter per heading;
+  - chapter folders holding only a contracts.md are chapters too;
+  - empty Neo chapters work the same way.
+  'arbiter verify --final' treats chapters with no text as failures.
+
+
+WHAT THE MODEL READS
+
+  Before checking a chapter, Arbiter turns it into plain prose and leaves
+  out what is not prose: comments, ghost text, placeholders, footnotes,
+  tracked deletions. Your own rules can remove notes-to-self and markers
+  too: see 'arbiter help ingest'. 'arbiter show N' prints exactly the text
+  the model reads.

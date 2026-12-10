@@ -8,7 +8,7 @@ Arbiter reads a manuscript (a Neo library, a folder of chapter folders, one Mark
 
 Arbiter is not authoritative. It flags confidence and shows evidence; the author decides.
 
-Writers' documentation: [README.md](README.md) and [docs/USER_GUIDE.md](docs/USER_GUIDE.md). Design decisions: [docs/decisions/](docs/decisions/README.md). The v2 plan and findings (F01–F41): [docs/plan/IMPROVEMENT_PLAN.md](docs/plan/IMPROVEMENT_PLAN.md). Live evaluation results: [docs/eval/RESULTS.md](docs/eval/RESULTS.md).
+Writers' documentation: [README.md](README.md), [docs/USER_GUIDE.md](docs/USER_GUIDE.md) and the `arbiter help` topics. Developers adding a format or tool: [docs/INTEGRATING.md](docs/INTEGRATING.md). Design decisions: [docs/decisions/](docs/decisions/README.md). The v2 plan and findings (F01–F41): [docs/plan/IMPROVEMENT_PLAN.md](docs/plan/IMPROVEMENT_PLAN.md). Live evaluation results: [docs/eval/RESULTS.md](docs/eval/RESULTS.md).
 
 ## Ground rules
 
@@ -57,13 +57,17 @@ app/                               the CLI
   src/main/kotlin/ie/stu/arbiter/cli/
     App.kt                         main: stream charsets, CliEnvironment.system(), ArbiterCli.execute, exit code
     ArbiterCli.kt                  root command and global options (--config, --debug, --quiet, --verbose, --version)
-    ArbiterCommand.kt              base class: project loading, pre-flight health check, error -> message + exit code
+    ArbiterCommand.kt              base class: project loading, pre-flight health check, error -> message + exit code, "See also" epilog
+    ArbiterHelpFormatter.kt        keeps help epilogs as written (topic lists, columns)
     CliEnvironment.kt              injectable working dir, LLM factory, ProjectLoader, watcher factory, clock (for tests)
     Console.kt, ExitCodes.kt, Options.kt, Placeholders.kt, WindowsConsole.kt (ANSI on Windows consoles)
-    commands/                      verify, watch, chapters, show, contracts, init, doctor, eval
+    commands/                      verify, watch, chapters, show, contracts, init, doctor, eval, help
+    help/HelpTopics.kt             the help topics: names, aliases, loading, @include of examples
+  src/main/resources/help/         topic texts (contracts, book, writing, agents, sources, ingest, config, report,
+                                   integrate) and examples/ (contract files and arbiter.yaml, tested)
     output/                        TextFormatter, Style (colours), Words, JsonOutput, ProgressPrinter, WatchPrinter, EvalProgress, TextFolding, VerifyRun
 eval/corpus/                       public-domain evaluation cases (each an Arbiter project with expected.yaml)
-docs/                              USER_GUIDE.md, decisions/, plan/
+docs/                              USER_GUIDE.md, INTEGRATING.md, decisions/, plan/
 ```
 
 ### How a run flows
@@ -123,7 +127,7 @@ java -jar ../../../app/build/libs/arbiter.jar verify
 java -jar ../../../app/build/libs/arbiter.jar verify --format json > /tmp/report.json
 ```
 
-CLI commands: `verify`, `watch`, `chapters`, `show`, `contracts`, `init`, `doctor`, `eval`. See `docs/USER_GUIDE.md` and `arbiter <command> --help`.
+CLI commands: `verify`, `watch`, `chapters`, `show`, `contracts`, `init`, `doctor`, `eval`, `help`. See `docs/USER_GUIDE.md`, `arbiter help` and `arbiter <command> --help`.
 
 ## Development guidelines
 
@@ -131,6 +135,7 @@ CLI commands: `verify`, `watch`, `chapters`, `show`, `contracts`, `init`, `docto
 - **Tests never call a real model** (except `@EnabledIfSystemProperty(named = "arbiter.liveLlm", …)` tests, run only with `-Parbiter.liveLlm=true`).
   - Use `FakeLlmClient` (testFixtures). It records requests and answers with a scripted reply or a `respondWith { request -> … }` function. Replies use the prompt-v2 format `{"results":[{"id":"c1","quotes":[…],"verdict":"fully_met|partially_met|not_addressed|contradicted","confidence":"high","note":""}]}`; must_not uses `present|borderline|absent`.
   - CLI tests use Clikt's `test()` with a `CliEnvironment` that injects the fake model, a `ProjectLoader` with a temporary fallback cache root, and a scripted file watcher (see `app/src/test/.../CliTestSupport.kt`).
+- **Documentation changes:** a change to a contract format, source, preset, rule, setting or output updates the help topics (`app/src/main/resources/help/`), the README and the user guide together. `HelpTopicsTest` and `DocsExamplesTest` parse every example in them and fail on any warning (decision 0860). Topic lines are at most 78 columns.
 - **Prompt changes:** bump `PromptBuilder.PROMPT_VERSION`, which invalidates cached results, and measure with `arbiter eval` on the corpus.
 - **Errors:**
   - Throw the specific `ArbiterException` subtype, with a message written for the author.

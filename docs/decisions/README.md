@@ -44,7 +44,7 @@ What this makes easier or harder; what to revisit.
 ## Index
 
 <!-- Rebuilt by the CLI/docs workstream from each record's title, workstream and status line. -->
-111 records.
+112 records.
 
 | # | Title | Workstream | Status |
 |---|-------|------------|--------|
@@ -131,6 +131,7 @@ What this makes easier or harder; what to revisit.
 | [0857](0857-eval-command.md) | The `arbiter eval` command | CLI | Proposed |
 | [0858](0858-doctor-without-a-project.md) | `doctor` without a usable project | CLI | Proposed |
 | [0859](0859-inspection-commands.md) | `chapters`, `show` and `contracts` | CLI | Proposed |
+| [0860](0860-help-topics.md) | Help topics in the CLI, with tested examples | CLI | Proposed |
 | [0900](0900-folder-contracts-share-the-chapters-root.md) | Folder contracts use the same chapters root as the folder source | FIX | Proposed |
 | [0901](0901-watch-routing-remembers-what-it-routed.md) | Watch routing compares against what it last routed, not the last scan | FIX | Proposed |
 | [0902](0902-docx-titles-and-empty-headings.md) | Chapter titles are cleaned like the text, and empty headings start no chapter | FIX | Proposed |

@@ -35,6 +35,8 @@ import kotlin.io.path.isRegularFile
  */
 class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
 
+    override val seeAlso: List<String> = listOf("sources", "contracts", "book", "config")
+
     override val helpText: String =
         "Set up a project: write arbiter.yaml and a contract file for every chapter.\n\n" +
             "Run it in the folder where you want to keep your contracts (never inside the Neo library itself). " +
@@ -176,9 +178,10 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
         |chapter: ${quote(ref.id)}
         |---
         |<!-- Contracts for ${ref.displayName} (chapter ${ref.order}). Write one requirement per bullet, for example:
-        |       - Renick's name
-        |       - trait: stubborn but fair
-        |     Remove the headings you do not need. See docs/USER_GUIDE.md, "Contracts". -->
+        |       - Renick finds the forged letter in the harbour office
+        |       - trait: Renick is stubborn, but fair to his crew
+        |     Remove the headings you do not need. 'arbiter help contracts' explains the format, and
+        |     'arbiter help writing' how to write contracts that check well. -->
         |
         |## Must establish
         |
@@ -198,8 +201,8 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
         |---
         |# The whole book
         |
-        |<!-- Requirements for the whole book. Uncomment what you need and make it yours; see docs/USER_GUIDE.md,
-        |     "Book contracts". Numbers are positions in reading order (as 'arbiter chapters' lists them); titles
+        |<!-- Requirements for the whole book. Uncomment what you need and make it yours; 'arbiter help book'
+        |     explains it all. Numbers are positions in reading order (as 'arbiter chapters' lists them); titles
         |     in quotes stay right when chapters move.
         |
         |## Targets
@@ -230,8 +233,8 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
 
     /** The YAML form of [markdownBook]. */
     private fun yamlBook(): String = """
-        |# Requirements for the whole book. Uncomment what you need and make it yours; see docs/USER_GUIDE.md,
-        |# "Book contracts". Numbers are positions in reading order (as 'arbiter chapters' lists them); titles
+        |# Requirements for the whole book. Uncomment what you need and make it yours; 'arbiter help book'
+        |# explains it all. Numbers are positions in reading order (as 'arbiter chapters' lists them); titles
         |# stay right when chapters move.
         |book: true
         |# targets:
@@ -260,7 +263,8 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
         |# Contracts for ${ref.displayName} (chapter ${ref.order}). One requirement per list item, for example:
         |#   must_occur:
         |#     - "Renick finds the forged letter"
-        |# Remove the categories you do not need. See docs/USER_GUIDE.md, "Contracts".
+        |# Remove the categories you do not need. 'arbiter help contracts' explains the format, and
+        |# 'arbiter help writing' how to write contracts that check well.
         |chapter: ${quote(ref.id)}
         |must_establish:
         |must_occur:
@@ -277,7 +281,7 @@ class InitCommand(env: CliEnvironment) : ArbiterCommand("init", env) {
             fun line(setting: String, comment: String) {
                 appendLine((if (setting.length < COMMENT_COLUMN) setting.padEnd(COMMENT_COLUMN) else "$setting ") + "# $comment")
             }
-            appendLine("# Arbiter project, created by 'arbiter init'. Every setting is explained in docs/USER_GUIDE.md.")
+            appendLine("# Arbiter project, created by 'arbiter init'. Every setting is explained by 'arbiter help config'.")
             appendLine("# Manuscript: $sourceDescription")
             appendLine("source:")
             appendLine("  type: ${s.type.name.lowercase()}")

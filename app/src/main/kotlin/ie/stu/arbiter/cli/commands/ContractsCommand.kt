@@ -34,6 +34,8 @@ import kotlinx.serialization.json.putJsonArray
  */
 class ContractsCommand(env: CliEnvironment) : ArbiterCommand("contracts", env) {
 
+    override val seeAlso: List<String> = listOf("contracts", "book", "writing", "agents")
+
     override val helpText: String =
         "List the contracts Arbiter reads for each chapter, and any problems in the contract files.\n\n" +
             "Use it after editing contract files to check that every requirement was read as you meant. Shows " +

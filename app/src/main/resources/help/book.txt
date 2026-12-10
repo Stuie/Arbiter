@@ -1,0 +1,258 @@
+BOOK FILES: REQUIREMENTS ON THE WHOLE BOOK
+
+Chapter contract files say what each chapter must do. A book file says what
+the book as a whole must do, and is checked on top of them, in the same run:
+
+    contracts/
+      01-the-ferry.md      chapter: the-ferry     what chapter 1 must do
+      02-salt-works.md     chapter: salt-works    what chapter 2 must do
+      ...
+      book.md              book: true             what the whole book must do
+
+A book file can hold:
+
+  - targets: the book's length in words and chapters, the most words in a
+    chapter, and limits on overused words. Arbiter counts these itself.
+  - groups: named sets of chapters, such as acts.
+  - contracts placed on chapters: "somewhere in act 2", "first in The
+    Reckoning", "in at least 3 chapters", or every chapter when no placement
+    is given.
+  - canon: facts that no chapter may contradict.
+  - continuity: each chapter's state_after carried into the next chapter.
+  - across: requirements about several chapters together, such as "Orrin's
+    limp is described the same way throughout".
+
+Use a chapter contract for what belongs to one chapter. Use a book contract
+for what concerns the whole book or several chapters, or for an event that
+must happen but whose chapter you have not fixed yet. 'arbiter init' writes
+a book file, contracts/book.md (or book.yaml), with every example commented
+out. The results appear in a Book section after the chapters.
+
+
+A BOOK FILE
+
+    @include examples/book.md
+
+  The same in YAML. The two files give the same targets, groups and
+  contracts:
+
+    @include examples/book.yaml
+
+  The rules:
+
+  - 'book: true' (in the front matter of a Markdown file, or at the top of a
+    YAML file) makes a book file. A book file has no 'chapter:'.
+  - The categories are those of chapter files (must_establish, must_occur,
+    must_achieve, must_not, state_after, canon), plus across. outline is not
+    allowed.
+  - Markdown: a ### heading under a category is a placement, and applies to
+    the items below it until the next heading. A heading that is not a
+    placement is warned about, and its items are ignored.
+  - YAML: a placed item is a map with 'text' and a placement key.
+  - A project may have several book files (book.md, canon.md, ...). They are
+    combined in file-name order. A repeated path, group or target is warned
+    about, and the first one wins.
+
+
+TARGETS
+
+  Arbiter counts these itself; the model is never asked.
+
+      words           words in the whole book
+      chapters        chapters of kind chapter (a prologue, epilogue or
+                      interlude is listed beside them, not counted)
+      chapter words   words in each chapter
+      "a phrase"      uses of a word or phrase in the whole book: whole words
+                      only, ignoring case, curly quotes and dashes
+
+  In Markdown, under '## Targets':  '- words: 80,000 to 95,000' and
+  '- "suddenly": at most 10'. In YAML, under 'targets:': 'words',
+  'chapters', 'chapter_words', and the phrases under 'phrases:'. Other names
+  that work: word count, book length (words); chapter count (chapters);
+  words per chapter, chapter length (chapter words).
+
+  A count is written as one of:
+      80,000 to 95,000    80k-95k       80000..95000      a range
+      at most 6,000       up to 6,000   ..6000            a maximum
+      no more than 10     10 or fewer
+      at least 2,000      2000..        4 or more         a minimum
+      22                  exactly 22                      exactly that many
+
+  Maximums are limits; minimums are targets. While you draft, going over a
+  maximum fails the run, but being under a minimum does not: it is shown as
+  progress ("41,200 of 80,000-95,000 words (52%)").
+
+  'arbiter verify --final' checks the book as finished: minimums become
+  requirements; placeholders left in the text and chapters with no text
+  fail; and contracts skipped because their chapter has no text count as not
+  found. --final works without a book file too, for those finishing checks.
+
+
+GROUPS AND CHOOSING CHAPTERS
+
+  Wherever a book file names chapters (a group, a placement, a 'see'), it
+  can use:
+
+      3                  the chapter at that position in reading order, as
+                         'arbiter chapters' numbers them (a prologue counts)
+      The Reckoning      a title or an id. Quote a title that contains 'and',
+                         'to' or a comma: "Salt and Iron"
+      2 and 4            a list, separated by ',', ';', 'and' or '&'
+      2, 4, 7
+      10 to 14           a range; also 10..14, 10-14, "The Ferry" to "The
+                         Wreck", and the open ranges 10.. and ..5
+      before 18          the chapters before (or after) a chapter
+      after "The Wreck"
+      prologue           chapters of that kind; also epilogue
+      all                every chapter
+      act 2              a group, by name; groups may include groups
+
+  Numbers move when you insert or reorder chapters; titles and ids do not.
+  A name that matches no chapter is warned about, with a "did you mean".
+  'arbiter contracts' shows the chapters each group and placement selects.
+
+
+PLACEMENTS
+
+  A placement says which chapters a book contract applies to, and how their
+  answers combine into one result. Without a placement, a contract applies
+  to every chapter.
+
+  Everywhere (the default)
+      Markdown:  no heading, '### Everywhere' or '### In every chapter'
+      YAML:      no placement key
+      Passes when every chapter passes.
+
+  In
+      Markdown:  '### In 2 and 4', '### Only in act 2', '### Before 18',
+                 '### After "The Wreck"'
+      YAML:      in: [2, 4]     before: 18     after: The Wreck
+      Passes when every chapter named passes.
+
+  Somewhere
+      Markdown:  '### Somewhere in 10 to 14', '### Somewhere' (the book)
+      YAML:      somewhere_in: 10..14
+      Passes when at least one of the chapters does; the result says which.
+
+  First in
+      Markdown:  '### First in "The Reckoning"'
+      YAML:      first_in: The Reckoning
+      Passes when it happens in that chapter and in no earlier one. Every
+      earlier chapter is asked "does this already happen here?", so a reveal
+      that comes too early is found, and the result says where.
+
+  At least
+      Markdown:  '### In at least 3 chapters', '### In at least 2 of act 2'
+      YAML:      at_least: 3     (with in: to choose the chapters)
+      Passes when at least that many of the chapters do.
+
+  At most
+      Markdown:  '### In at most 1 chapter'
+      YAML:      at_most: 1      (with in: to choose the chapters)
+      Passes when it happens, but in no more than that many chapters.
+
+  Every
+      Markdown:  '### Every 4 chapters in act 2'
+      YAML:      every: 4        (with in: to choose the chapters)
+      Passes when no 4 chapters in a row go without it.
+
+  Placements suit must_occur best ("Somewhere in act 2: Ilse learns who
+  forged the manifest"). must_not and canon usually apply everywhere, or to
+  a stretch of the book ("Before The Reckoning: Ilse tells anyone that she
+  suspects Orrin").
+
+
+HOW BOOK CONTRACTS ARE CHECKED
+
+  - The model never reads more than one chapter at a time. A placed book
+    contract is added to the contracts of each chapter it selects, and asked
+    about in that chapter's own calls to the model, grouped with the
+    chapter's contracts of the same kind. Arbiter then combines the
+    chapters' answers by the placement's rule. So a book contract makes each
+    chapter's calls a little larger rather than adding calls.
+  - Book results are reported in the Book section, not in the chapters'
+    tallies: a "not found" in chapter 11 for "somewhere in 10 to 14" is not
+    chapter 11's problem. A failed book result fails the run like a failed
+    chapter contract.
+  - A chapter with no text yet is SKIPPED. "In 2 and 4" with 4 unwritten is
+    SKIPPED until 4 is written; "somewhere in 10 to 14" with nothing found
+    yet and 13 unwritten is SKIPPED, because it may still happen there.
+  - Verdicts are cached per chapter: editing chapter 7 asks again only about
+    chapter 7's share.
+  - 'arbiter verify 4' checks chapter 4 and lists the book contracts that
+    involve it; their shares in other chapters come from the cache.
+
+
+CANON
+
+  A canon fact is something no chapter may contradict: "Ilse's eyes are
+  grey", "The ferry crosses only at high tide". A chapter passes unless it
+  contradicts the fact, so a chapter that never mentions it passes. A change
+  the story shows happening is not a contradiction, and neither is a
+  character who lies or is mistaken.
+
+  Every canon fact is asked about in every chapter it applies to, so 20
+  facts add 20 questions to each chapter. Give a fact a placement ('### In
+  act 2') when it only matters in part of the book. Treat a VIOLATED canon
+  result as a prompt to look at the quotes: expect the odd false alarm.
+
+
+CONTINUITY
+
+  'continuity: state_after' (in Markdown, a '## Continuity' section holding
+  '- state_after') carries each chapter's state_after contracts into the
+  next chapter in reading order, as canon facts: "At the end of The Ferry,
+  ilse location: on the north shore". The next chapter fails if it
+  contradicts one without showing the change. The Book section has one
+  Continuity line, which lists the chapters and facts when it fails.
+
+  So: write state_after in the chapter files, and turn continuity on in the
+  book file.
+
+
+COMPARING CHAPTERS: across
+
+  An across item is a requirement about several chapters together, which no
+  single chapter can pass or fail on its own:
+
+      consistency     Captain Orrin's limp is in his left leg wherever it is
+                      described
+      an arc          Ilse goes from refusing help to asking for it
+      a payoff        Ilse keeps the promise she made to her brother (see 3)
+      a timeline      The storm lasts three days, and the chapters agree on
+                      which day it is
+
+  It is checked in steps, after the chapters: each chapter in scope is asked
+  what it says about the requirement (one chapter per call, with quotes);
+  the model then decides from those notes alone; and any problem is read
+  again against the quoted passages before it is reported.
+
+  - Scope: a heading such as '### In 4 to 24' or '### In act 2' under
+    '## Across chapters' (YAML: 'in: 4..24') sets the chapters compared;
+    with none, every chapter is. Other placements do not apply to across.
+  - 'see' names chapters whose notes are taken first and carried into the
+    other chapters' questions, as for chapter contracts. 'ask' and 'decide'
+    replace the questions ('arbiter help contracts'). In a book file, these
+    three are allowed only under across.
+  - The notes hold only what was asked. A contradiction nobody asked about
+    (the keeper's name changing, when the question was about the
+    lighthouse's colour) is not found. Name the facts that matter as canon,
+    or ask a sharper question with 'ask:'.
+  - A requirement not met yet, while chapters in scope are unwritten, is
+    SKIPPED ("may still happen"). A contradiction between written chapters
+    is still reported.
+  - Comparisons share calls: each chapter's questions (up to 12) go in one
+    call, so ten across items cost about one extra call per chapter, plus
+    one call per item to decide. Notes are cached: editing chapter 7 asks
+    chapter 7 again, and decides again only when its notes change.
+
+
+CHECKING A BOOK FILE
+
+      arbiter contracts            the book's targets, groups and contracts,
+                                   after the chapters, with the chapters each
+                                   placement selects
+      arbiter --verbose contracts  also the questions each across item asks
+      arbiter chapters             the word count against the words target
+      arbiter verify               the chapters, then the Book section
+      arbiter verify --final       the same, checking the book as finished

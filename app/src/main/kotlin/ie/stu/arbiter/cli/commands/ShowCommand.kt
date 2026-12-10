@@ -17,6 +17,8 @@ import ie.stu.arbiter.text.TypographicNormalizer
  */
 class ShowCommand(env: CliEnvironment) : ArbiterCommand("show", env) {
 
+    override val seeAlso: List<String> = listOf("ingest", "sources")
+
     override val helpText: String =
         "Print the text of a chapter exactly as Arbiter sends it to the model.\n\n" +
             "This is the text after the ingest rules: for Neo, ghost paragraphs and placeholders are gone and scene " +

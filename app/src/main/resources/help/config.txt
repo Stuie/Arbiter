@@ -1,0 +1,118 @@
+ARBITER.YAML: THE PROJECT FILE
+
+arbiter.yaml sits in the project folder and says where the manuscript is,
+how to clean its text, where the contract files are, which model to use and
+how to check. 'arbiter init' writes one with comments. Every section except
+'source' is optional. Relative paths are relative to the folder holding
+arbiter.yaml, and ~ means your home folder.
+
+Arbiter checks the whole file when it starts. A misspelt key, a wrong value
+or a bad pattern stops it with a message naming the problem.
+
+
+A WORKING EXAMPLE
+
+    @include examples/arbiter.yaml
+
+
+EVERY SETTING
+
+  This is a reference, not a working file: 'book' applies only to Neo, and
+  'split' only to markdown and docx manuscripts.
+
+    source:
+      type: neo                 # neo | folder | file | markdown | docx
+      path: "../NEO Library"    # the library, chapters folder or file
+      book: book-mi3k9q2a-7xk2p # neo only: the book's folder name or title
+      split: auto               # markdown and docx only: auto, heading1,
+                                #   heading2, pattern or none
+      split_pattern: "^Chapter" # only with split: pattern
+
+    ingest:
+      preset: auto              # auto | neo | markdown | plain | docx | none
+      rules: []                 # see 'arbiter help ingest'
+
+    contracts:
+      dir: contracts            # where the contract files are
+      outline_cards: true       # Neo outline cards become contracts
+
+    llm:
+      backend: ollama           # ollama | openai-compatible | anthropic
+      model: gpt-oss:20b        # default for ollama; claude-opus-5-5 for
+                                #   anthropic; required for openai-compatible
+      base_url: http://127.0.0.1:11434
+      api_key_env: MY_KEY_VAR   # the NAME of the variable holding the key
+      temperature: 1.0          # null to use the model's own default
+      seed: 42                  # repeatable answers, where supported
+      context_tokens: auto      # or a number, to cap the context window
+      timeout_seconds: 300      # per request
+      reasoning: auto           # auto | low | medium | high | off
+
+    verify:
+      strategy: batched         # batched | single (one contract per call)
+      max_batch: 12             # contracts per call, 1 to 100
+      fail_on: problems         # never | violated | problems
+      recheck: true             # read possible problems a second time
+
+    cache:
+      enabled: true
+      dir: .arbiter/cache
+
+
+SOURCE
+
+  See 'arbiter help sources' for each kind of manuscript and how markdown
+  and Word manuscripts are split into chapters.
+
+
+LLM: THE MODEL
+
+  ollama (the default)
+      A model running on this computer in Ollama: nothing leaves it.
+      'ollama list' shows the installed models; Arbiter never installs or
+      removes one, and tells you the 'ollama pull' command when a model is
+      missing.
+  anthropic
+      Claude. Put the key in the environment variable ANTHROPIC_API_KEY.
+  openai-compatible
+      OpenAI, OpenRouter, LM Studio, llama.cpp's server, vLLM and others.
+      'model' is required. OpenAI's key goes in OPENAI_API_KEY; a local
+      server needs none; any other service names its variable with
+      'api_key_env'. Include /v1 in 'base_url'.
+
+  Keys are read only from environment variables, never from arbiter.yaml,
+  and Arbiter never writes a key anywhere. With a cloud backend, the text of
+  each chapter you check, and its contracts, go to that service.
+
+  reasoning: 'auto' uses low effort for the factual categories (must
+  establish, must occur, state after, outline) and medium for must achieve
+  and must not. low, medium or high use one level for everything; off sends
+  no setting.
+
+  The model options override the llm section for one run, on verify, watch,
+  doctor and eval: --backend, --model (-m), --base-url, --reasoning.
+
+
+VERIFY
+
+  strategy: batched asks about up to 'max_batch' contracts of the same kind
+  in one call; single asks about one per call, slower and sometimes more
+  careful (--strategy on the command line).
+
+  fail_on: which results make 'arbiter verify' exit with status 1. problems
+  (the default): anything not satisfied. violated: violated or error only.
+  never: results never do (--fail-on on the command line).
+
+  recheck: each PARTIAL or VIOLATED verdict is asked about again; if the
+  second reading disagrees, a third decides (--no-recheck to turn it off for
+  one run).
+
+
+CACHE
+
+  Arbiter remembers every verdict in .arbiter/cache/, and reuses it while
+  the chapter's text, the contract, the model and Arbiter's prompt are
+  unchanged. 'arbiter verify --no-cache' asks again for one run. Delete the
+  folder to clear it. The cache holds quotes from your chapters: if the
+  project is in Git, add .arbiter/ to .gitignore. The cache is never placed
+  inside a Neo library.

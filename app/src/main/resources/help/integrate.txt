@@ -1,0 +1,75 @@
+CONNECTING ANOTHER BOOK FORMAT OR TOOL TO ARBITER
+
+Arbiter reads Neo libraries, chapter folders, Markdown and text files, and
+Word manuscripts. There are three ways to use it with anything else, from no
+code at all to a new source inside Arbiter.
+
+
+1. EXPORT TO A FORMAT ARBITER READS (no code)
+
+  Most writing tools can export Word (.docx) or Markdown. Export the
+  manuscript, point Arbiter at the export, and re-export when you want a
+  fresh check:
+
+      arbiter init --file export.docx      one file, split at Heading 1/2
+      arbiter init --file export.md        one file, split at # / ##
+
+  Or keep one file per chapter: chapters/01/draft.md, chapters/02/... with
+  'arbiter init --folder chapters'.
+
+  - Keep chapter ids stable across exports: contract files name chapters by
+    id, and in a split manuscript the id comes from the chapter's title.
+    Keep the titles, or name chapters by number in the contract files.
+  - Leave out what is not final prose with ingest rules: notes to self,
+    markers, bracketed comments, a paragraph style used for notes ('arbiter
+    help ingest'). Check the result with 'arbiter show N'.
+  - 'arbiter watch' re-checks whenever the export changes.
+
+
+2. DRIVE ARBITER FROM ANOTHER PROGRAM
+
+  Every command that reports takes --format json and writes one document on
+  stdout, with messages on stderr, and sets a meaningful exit status:
+
+      arbiter chapters --format json     the chapters Arbiter found
+      arbiter contracts --format json    the contracts and their problems
+      arbiter show N                     the clean text of a chapter
+      arbiter verify --format json       the verdicts, quotes and spans
+      arbiter watch --format json        one JSON line per run
+      arbiter doctor --format json       the setup checks
+
+  Exit status: 0 nothing failed, 1 a contract failed, 2 a problem with the
+  project or files, 3 the model could not be used. Each quote's "span"
+  gives its start and end in the text 'arbiter show' prints (half-open, in
+  UTF-16 code units, as Java and JavaScript count), so an editor can
+  highlight the passage. 'arbiter help report' describes the JSON.
+
+  A JVM program can use the library directly: the arbiter-core module's
+  Arbiter class (open a project, list chapters, load one, read contracts,
+  verify as a Flow of events) is the same entry point the command line
+  uses, and prints nothing.
+
+
+3. ADD A SOURCE TO ARBITER (Kotlin)
+
+  A new format is a class implementing ManuscriptSource in arbiter-core:
+  list the chapters in reading order, with stable ids; load one chapter as
+  clean prose with its sections and the notes taken out of it; and say
+  which files to watch. A shared ingest pipeline does the rest: the
+  preset's and the user's rules, scene breaks, sections, and note
+  positions.
+
+  How to keep non-final text out of the prose, from most to least built in:
+  - the reader leaves out what the format marks as not prose (comments,
+    deleted text, hidden text, suggestions), or turns it into notes;
+  - a preset for the format removes its usual conventions;
+  - the author's own ingest rules remove personal habits.
+
+  Placeholders and comments become notes rather than vanishing, so a report
+  can say how many remain. Outline or synopsis cards become notes of kind
+  OUTLINE_CARD, and Arbiter turns those into outline contracts with no more
+  code.
+
+  docs/INTEGRATING.md, in Arbiter's source, walks through it step by step:
+  the interfaces, the rules every chapter must follow, the pipeline, and
+  the tests a new source needs.

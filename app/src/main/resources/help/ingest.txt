@@ -1,0 +1,113 @@
+CLEANING THE TEXT: WHAT THE MODEL READS
+
+Manuscripts hold more than the finished prose: comments, notes to self,
+placeholders, tracked changes, markers such as TK. Before checking a chapter,
+Arbiter turns it into plain prose. A preset does the usual cleaning for each
+kind of manuscript, and your own rules in arbiter.yaml remove the rest.
+
+Always check the result. It is exactly the text the model reads:
+
+    arbiter show 3                 the text of chapter 3
+    arbiter show 3 --notes         ... and the notes taken out of it
+                                   (cards, placeholders, comments, footnotes)
+    arbiter show 3 > chapter3.txt  saved to a file
+
+
+WHAT IS ALWAYS LEFT OUT
+
+  - Neo ghost text (suggested paragraphs).
+  - Neo placeholders: left out of the text, and counted in the report.
+  - Neo footnotes, and Word comments, footnotes and endnotes: kept as notes,
+    never in the text.
+  - Word tracked deletions and hidden text (tracked insertions are kept).
+
+  Lines that hold only ***, * * *, ---, #, or a similar marker are read as
+  scene breaks, and shown as * * *.
+
+
+PRESETS
+
+    ingest:
+      preset: auto      # auto | neo | markdown | plain | docx | none
+
+  auto (the default) picks the preset for the kind of manuscript:
+
+  neo        for Neo books. Removes ghost text, placeholder marks and
+             footnote marks; keeps scene breaks.
+  markdown   for .md files, chapter folders and markdown manuscripts.
+             Removes front matter, HTML comments (<!-- ... -->), Obsidian
+             comments (%% ... %%), '[//]: #' comment lines, images and
+             footnotes, and the markup of links, code, bold and italics. The
+             words stay.
+  plain      for .txt files. Takes the text as written.
+  docx       for Word manuscripts. Removes tracked deletions and hidden
+             text.
+  none       never picked by auto: no preset, only your own rules.
+
+
+YOUR OWN RULES
+
+  Rules run after the preset's, in the order you list them:
+
+    ingest:
+      preset: auto
+      rules:
+        - type: drop-blocks-matching    # every paragraph containing a match
+          pattern: "^(TK|TODO)\\b"
+        - type: drop-between            # from one marker to the next
+          start: "[["
+          end: "]]"
+        - type: replace                 # matches inside paragraphs
+          pattern: "\\s*\\{[^}]*\\}"
+          with: ""
+        - type: drop-elements           # Neo and Word only: by CSS selector
+          selector: "p.AuthorNote"
+
+  drop-blocks-matching
+      Removes each paragraph or heading that contains a match of 'pattern'.
+      Anchor with ^ and $ to match whole paragraphs; start with (?i) to
+      ignore case. Scene breaks are never removed by it.
+
+  drop-between
+      Removes everything from each 'start' marker to the next 'end' marker,
+      both included, even across paragraphs. The markers are plain text, not
+      patterns, and may be the same ('%%'). A start marker with no end
+      marker removes nothing, and the chapter gets a warning.
+
+  replace
+      Replaces each match of 'pattern' inside a paragraph with 'with'
+      ('$1' is the first group). Leave 'with' out to delete the match.
+
+  drop-elements
+      Removes every element matching a CSS 'selector', before the text is
+      taken out. Neo and Word only (a warning elsewhere). Word paragraphs
+      carry their style as a class, so 'p.AuthorNote' removes paragraphs in
+      the Author Note style.
+
+  Patterns are Java regular expressions. In YAML, inside double quotes,
+  write each backslash twice ("^TK\\b"); inside single quotes, once
+  ('^TK\b'). Arbiter checks every pattern and selector when it reads
+  arbiter.yaml, and names any that is wrong.
+
+
+EXAMPLES
+
+  Paragraphs starting with TK or TODO
+      {type: drop-blocks-matching, pattern: "^(TK|TODO)\\b"}
+  Paragraphs that are an author note, "NOTE: ..."
+      {type: drop-blocks-matching, pattern: "(?i)^note:"}
+  Notes in double square brackets, [[check this]]
+      {type: drop-between, start: "[[", end: "]]"}
+  A bracketed note inside a sentence, [fix name]
+      {type: replace, pattern: "\\s*\\[[^\\]]*\\]", with: ""}
+  Notes in curly braces, {like this}
+      {type: replace, pattern: "\\s*\\{[^}]*\\}", with: ""}
+  Paragraphs starting with //
+      {type: drop-blocks-matching, pattern: "^//"}
+  A Word style used for notes
+      {type: drop-elements, selector: "p.AuthorNote"}
+  Obsidian comments, %% ... %%
+      built into the markdown preset
+
+  After changing the rules, run 'arbiter show N' and look. Text removed by a
+  rule is never checked, so a contract about it will be NOT FOUND.

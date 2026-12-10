@@ -36,6 +36,26 @@ abstract class ArbiterCommand(name: String, protected val env: CliEnvironment) :
 
     override fun help(context: Context): String = helpText
 
+    /** The help topics related to this command (decision 0860), listed after its options as `arbiter help TOPIC`. */
+    protected open val seeAlso: List<String> = emptyList()
+
+    override fun helpEpilog(context: Context): String {
+        if (seeAlso.isEmpty()) return ""
+        val lines = ArrayList<String>()
+        var line = "See also:"
+        for ((i, topic) in seeAlso.withIndex()) {
+            val item = " arbiter help $topic" + if (i < seeAlso.lastIndex) "," else ""
+            if (line.length + item.length > 78) {
+                lines += line
+                line = "  " + item.trimStart()
+            } else {
+                line += item
+            }
+        }
+        lines += line
+        return lines.joinToString("\n")
+    }
+
     private val globalOptions: GlobalOptions by requireObject()
 
     /** The options given before the command name. */
@@ -138,7 +158,7 @@ abstract class ArbiterCommand(name: String, protected val env: CliEnvironment) :
 
     private fun hintFor(error: ArbiterException): String? = when (error) {
         is LlmConnectionException -> "Check that the model server is running and reachable; 'arbiter doctor' checks the setup."
-        is LlmAuthException -> "Put the API key in the environment variable named by llm.api_key_env (see docs/USER_GUIDE.md, Backends)."
+        is LlmAuthException -> "Put the API key in the environment variable named by llm.api_key_env (see 'arbiter help config')."
         is ModelNotFoundException ->
             if (error.backend == "ollama") "Install it with: ollama pull ${error.model}" else "Check llm.model in arbiter.yaml, or --model."
         is ContextWindowExceededException -> "Raise llm.context_tokens (or set it to auto), lower verify.max_batch, or use a model with a larger context window."

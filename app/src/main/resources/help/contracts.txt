@@ -1,0 +1,263 @@
+CHAPTER CONTRACTS
+
+A contract is one requirement for a chapter: something the reader must learn,
+something that must happen, a goal for the writing, something to avoid, or
+where things stand when the chapter ends. Arbiter asks a language model about
+each contract and reports a verdict for each one, with the passages of the
+chapter it relied on.
+
+You write contracts in contract files, as a Markdown checklist or in YAML.
+Both formats say the same things; use whichever you prefer.
+
+Requirements on the whole book (its length, a fact no chapter may contradict,
+an event that must happen somewhere in act 2) go in a book file, which is
+checked on top of the chapter contracts: see 'arbiter help book'. For advice
+on writing contracts that check well, see 'arbiter help writing'.
+
+
+WHERE CONTRACT FILES GO
+
+  - Every .md, .yaml and .yml file directly inside the contracts folder is a
+    contract file. That folder is contracts/ next to arbiter.yaml, unless
+    'contracts.dir' in arbiter.yaml names another. Subfolders, hidden files
+    and README.md are ignored.
+
+  - Each file names its chapter with 'chapter:' (in a Markdown file, in the
+    front matter between two '---' lines). The value is matched against:
+        the chapter's id, exactly         salt-works, ch-mi3k9w1b-q4zt, 01
+        its number in reading order       2 or 02 (all digits)
+        its title, exactly as shown       Salt Works, or Chapter 2 if untitled
+    'arbiter chapters' lists all three. Prefer the id: it survives
+    reordering. 'arbiter init' writes one file per chapter, with its id.
+
+  - Several files may name the same chapter. Their contracts are combined,
+    in file-name order.
+
+  - In a project of chapter folders (chapters/01/draft.md, ...), a file
+    named contracts.md, contracts.yaml or contracts.yml inside a chapter's
+    folder applies to that chapter, and needs no 'chapter:' line.
+
+  - Without any project, a folder holding draft.md and contracts.md (or
+    contracts.yaml) is one chapter and its contracts: run 'arbiter verify'
+    in that folder.
+
+  - A file with 'book: true' instead of 'chapter:' is a book file.
+
+
+CATEGORIES
+
+  Every contract sits under one category, and the category decides the
+  question the model is asked.
+
+  must_establish
+      Something the reader must learn: a name, a trait, a fact about the
+      world, a relationship. Passes when the chapter makes it clear.
+
+  must_occur
+      An event or beat that must happen. Passes when it happens in the
+      chapter.
+
+  must_achieve
+      A goal for the writing: the hook, the point of view, the pace, the
+      tone. Passes when the prose achieves it.
+
+  must_not
+      Something to avoid: an exposition dump, a reveal that comes too early,
+      an anachronism. Passes when it is ABSENT. Write the thing to avoid
+      ("Exposition dump about the war", or "No flashbacks"), not a goal
+      ("Keep the pace up"): Arbiter warns about a must_not that reads like a
+      goal, because it would be checked the wrong way round.
+
+  state_after
+      Where things stand when the chapter ends: where people are, what they
+      know, how they feel. Passes when it holds at the end of the chapter.
+
+  canon
+      An established fact of the story: "Ilse's eyes are grey". Passes unless
+      the chapter CONTRADICTS it, so a chapter that never mentions it passes.
+      A change the chapter shows happening, or a character who lies or is
+      mistaken, is not a contradiction. Usually written in a book file, so it
+      applies to every chapter.
+
+  outline
+      Made by Arbiter from Neo outline cards (see OUTLINE CARDS below); not
+      written in contract files.
+
+  across
+      Book files only: a requirement about several chapters together. See
+      'arbiter help book'.
+
+  Category names ignore case, spaces and punctuation: must_not, Must not,
+  MUST NOT: and must-not are all the same category.
+
+
+THE MARKDOWN CHECKLIST
+
+  The contracts of the chapter whose id is salt-works:
+
+    @include examples/chapter.md
+
+  The rules:
+
+  - The front matter, between '---' lines at the very top, holds 'chapter:'.
+    Other keys there (tags or aliases from Obsidian, say) are ignored.
+
+  - A heading that names a category starts that category. Any heading level
+    works. Repeating a category heading continues its list.
+
+  - Each top-level list item is one contract. Bullets may be -, *, + or 1.;
+    checkboxes ([ ] and [x]) are allowed and ignored: a ticked item is still
+    checked.
+
+  - A heading inside a category groups the items under it: '### Ilse' under
+    'Must establish' puts them at must_establish.ilse[0], [1], ...
+
+  - A single word and a colon at the start of an item name it, as a key does
+    in YAML: '- trait: proud, ...' is must_establish.ilse[1].trait. The word
+    may be bold ('**hook**:'). Longer prefixes stay part of the text, so
+    '- Ilse says: leave now' is not split.
+
+  - Nested list items are details of the item above them. The storm item
+    above is one contract: "The storm reaches the shore: the salt pans
+    flood; the lamps go out".
+
+  - An item ending in '(see 1)' is compared with chapter 1. See COMPARING
+    WITH ANOTHER CHAPTER below.
+
+  - Ignored without a word: the first heading when it is a title (the
+    '# 2. Salt Works' above), headings named Chapter, Title, Meta or Notes
+    and everything under them, text before the first category, HTML
+    comments (<!-- ... -->), code blocks and horizontal rules.
+
+  - Warned about and ignored: any other heading that is not a category
+    (with a "did you mean"), and its items; text inside a category that is
+    not a list item; list items outside any category; empty items.
+
+
+YAML
+
+  The same contracts in YAML. The two files give exactly the same contracts,
+  with the same paths:
+
+    @include examples/chapter.yaml
+
+  The rules:
+
+  - The top-level keys are 'chapter' and the categories. 'title', 'meta' and
+    'notes' are allowed and ignored. Any other key is warned about, with a
+    "did you mean", and skipped.
+
+  - Every text value at the end of a branch is one contract. Under a
+    category you may write a list, a map of named groups, or both nested,
+    as deep as you like.
+
+  - A map with 'text' and 'see' (and, if you like, 'ask' and 'decide') is
+    one contract compared with other chapters.
+
+  - Quote a value with double quotes when it contains ': ' or ' #', or
+    starts with one of  " ' [ { & * ! | > % @ `  -- double quotes are always
+    safe. A YAML syntax error makes the whole file unusable, which is an
+    error for its chapter.
+
+  - An empty value is skipped with a warning. An empty category
+    ('must_not:' with nothing under it) is fine.
+
+  - 'state_after' reads naturally as a map of people:
+        state_after:
+          ilse:
+            location: "on the ferry"
+    gives the path state_after.ilse.location. (The example above uses lists
+    instead, so that its paths match the Markdown file's.)
+
+
+PATHS
+
+  Every contract has a path, built from where it sits: the category, a
+  segment for each heading or map key, [n] for its position in a list, and
+  its own key if it has one.
+
+      must_occur[0]                   the first item under Must occur
+      must_establish.ilse[1].trait    the second item under Ilse, keyed trait
+      state_after.ilse[0].location
+      outline.chapter                 a Neo chapter card
+
+  Keys are lower-cased, and spaces and dashes become _. Paths appear in
+  'arbiter contracts' and in 'arbiter --verbose verify'. Two contracts with
+  the same path in one chapter are an error (the first is kept).
+
+  The cache knows a verdict by its contract's path and wording. Rewording a
+  contract asks the model again, and so does inserting an item into a list,
+  since every item after it moves to a new path. That costs time, not
+  accuracy; add new items at the end of a list when you can.
+
+
+COMPARING WITH ANOTHER CHAPTER: see
+
+  The model reads one chapter at a time, so a contract that says "as in
+  chapter 1" cannot be checked as written: the model never sees chapter 1.
+  Add (see N) to name the chapters it refers to. Arbiter then reads those
+  chapters first, has the model note what they say about it (with quotes),
+  and checks this chapter against those notes:
+
+      ## Must occur
+      - Ilse keeps the promise she made to her brother (see 3)
+      - The lighthouse has a red lamp room, as before (see "The Ferry")
+
+  In YAML, write the item as a map with 'text' and 'see':
+
+      must_occur:
+        - text: Ilse keeps the promise she made to her brother
+          see: 3
+
+  - 'see' takes chapter numbers, titles, ids, groups from the book file, and
+    lists: (see 2, 5). At most three chapters; more is a warning.
+  - To ask your own questions, add 'ask:' (what each chapter is asked) and
+    'decide:' (what is decided from the notes), as nested items in Markdown
+    or as keys in YAML:
+        - The lighthouse is described as before (see 2)
+          - ask: How is the lighthouse described: its colour, its lamp room?
+          - decide: Is the lighthouse described the same way in both?
+  - The result is reported with this chapter. Quotes from the other chapter
+    say where they come from. If a chapter it refers to has no text yet, the
+    contract is SKIPPED.
+  - A contract that mentions "chapter 2" without 'see' gets a note from
+    'arbiter --verbose contracts'.
+
+
+OUTLINE CARDS (NEO)
+
+  With a Neo library, the cards on Neo's outline board are contracts too,
+  unless 'contracts.outline_cards: false' is set in arbiter.yaml. The
+  chapter's card becomes outline.chapter, checked against the whole chapter;
+  each section's card becomes outline.<section id>, checked against that
+  section only. Contract files apply as well. A YAML contract file can
+  replace the chapter card's wording with its own: an 'outline:' map holding
+  a 'chapter:' key (the path outline.chapter).
+
+
+CHECKING WHAT ARBITER READ
+
+      arbiter contracts                  every chapter's contracts, the book
+                                         file, and any problems
+      arbiter contracts 2                one chapter (number, id or title)
+      arbiter --verbose contracts        adds advice notes
+      arbiter contracts --format json    the same, for tools
+
+  'arbiter contracts' never calls the model. Its exit status is 2 when a
+  contract file has errors, and 0 otherwise. Each problem names the file and
+  line:
+
+  - error: contracts are missing. The file cannot be parsed; a file in the
+    contracts folder holds contracts but no 'chapter:'; or two contracts
+    share a path. 'arbiter verify' does not check a chapter whose contract
+    files have errors: it stops with exit status 2, unless you add
+    --allow-contract-errors.
+  - warning: something was skipped or guessed. An unknown heading or key, a
+    'chapter:' that matches no chapter, text that is not a list item. The
+    rest is used.
+  - info (only with --verbose): advice. A contract of fewer than 3 or more
+    than 60 words, a mention of another chapter without 'see', an empty
+    category.
+
+  A clean file gives neither errors nor warnings. 'arbiter help agents' lists
+  the common messages and how to fix each.

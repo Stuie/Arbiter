@@ -1,0 +1,44 @@
+book: true
+
+targets:
+  words: 80000..95000
+  chapters: 20..24
+  chapter_words: ..6000
+  phrases:
+    suddenly: ..10
+
+groups:
+  act 1: 1..8
+  act 2: 9..18
+  act 3: 19..
+
+must_occur:
+  - text: Ilse mentions her brother's debt
+    in: [2, 4]
+  - text: Ilse learns who forged the manifest
+    somewhere_in: act 2
+  - text: Orrin is named as the forger
+    first_in: The Reckoning
+  - text: The ferry crosses the strait with Ilse on board
+    at_least: 3
+  - text: "The storm season is felt: wind, floods or a cancelled crossing"
+    every: 4
+    in: act 2
+
+must_not:
+  - A character uses a mobile phone, a car or electric light
+  - text: Ilse tells anyone that she suspects Orrin
+    before: The Reckoning
+
+canon:
+  - Ilse's eyes are grey
+  - The ferry crosses only at high tide
+
+continuity: state_after
+
+across:
+  - Captain Orrin's limp is in his left leg wherever it is described
+  - Ilse goes from refusing help to asking for it
+  - text: Ilse keeps the promise she made to her brother
+    in: 4..24
+    see: 3

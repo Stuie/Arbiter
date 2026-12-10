@@ -38,6 +38,8 @@ import java.nio.file.Path
  */
 class VerifyCommand(env: CliEnvironment) : ArbiterCommand("verify", env) {
 
+    override val seeAlso: List<String> = listOf("report", "contracts", "book", "config")
+
     override val helpText: String =
         "Check chapters against their contracts and print a report.\n\n" +
             "With no CHAPTER, every chapter is checked. A CHAPTER is a chapter id, its number in reading order, or " +

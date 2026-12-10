@@ -1,0 +1,29 @@
+chapter: salt-works
+
+must_establish:
+  ilse:
+    - name: "Ilse Varga, the ferry-keeper's daughter"
+    - trait: "proud, and slow to ask anyone for help"
+  world:
+    - "The salt works is the only employer left on the north shore"
+
+must_occur:
+  - "Ilse finds the shipping manifest hidden in the salt store"
+  - "Orrin catches her with the manifest and lets her go"
+  - "The storm reaches the shore: the salt pans flood; the lamps go out"
+  - text: "Ilse mentions her brother's debt, as she did on the ferry"
+    see: 1
+
+must_achieve:
+  - hook: "the first line puts Ilse somewhere she should not be"
+  - pov: "we stay with Ilse, and never learn what Orrin is thinking"
+
+must_not:
+  - "Exposition dump about the history of the salt trade"
+  - "Ilse explains her plan to another character"
+
+state_after:
+  ilse:
+    - location: "on the ferry, crossing back to the south shore"
+    - knowledge: "the manifest lists more salt than the works can produce"
+    - mood: "frightened, and hiding it"

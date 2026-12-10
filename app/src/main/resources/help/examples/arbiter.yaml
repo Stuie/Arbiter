@@ -1,0 +1,38 @@
+# A Markdown manuscript, split into chapters at its # headings.
+source:
+  type: markdown
+  path: manuscript.md
+  split: heading1
+
+# Leave notes to self out of the text the model reads.
+ingest:
+  preset: auto
+  rules:
+    - type: drop-blocks-matching    # paragraphs starting TK or TODO
+      pattern: "^(TK|TODO)\\b"
+    - type: drop-between            # [[notes in double brackets]]
+      start: "[["
+      end: "]]"
+    - type: replace                 # [a bracketed note] inside a sentence
+      pattern: "\\s*\\[[^\\]]*\\]"
+      with: ""
+
+contracts:
+  dir: contracts
+
+llm:
+  backend: ollama
+  model: gpt-oss:20b
+  base_url: http://127.0.0.1:11434
+  reasoning: auto
+  timeout_seconds: 300
+
+verify:
+  strategy: batched
+  max_batch: 12
+  fail_on: problems
+  recheck: true
+
+cache:
+  enabled: true
+  dir: .arbiter/cache

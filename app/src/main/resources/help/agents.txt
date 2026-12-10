@@ -1,0 +1,205 @@
+FOR AI ASSISTANTS: HELPING AN AUTHOR WRITE CONTRACTS
+
+This topic is for an AI assistant (or anyone) turning an author's plans into
+contract files that Arbiter reads without errors or warnings. It holds what
+you need to start; 'arbiter help contracts' and 'arbiter help book' give the
+full rules, and 'arbiter help writing' the craft.
+
+
+WHAT ARBITER DOES
+
+  Arbiter reads a manuscript one chapter at a time and asks a language model
+  whether the chapter meets each of its contracts. A contract is one
+  requirement: one list item in a contract file. For each contract it
+  reports PASS, PARTIAL, NOT FOUND, VIOLATED, ERROR or SKIPPED, with a
+  confidence and quotes from the chapter. Chapter files hold each chapter's
+  contracts; one book file holds requirements on the whole book, checked on
+  top of them. Arbiter is not authoritative: it shows evidence, and the
+  author decides.
+
+
+GROUND RULES
+
+  - The manuscript is the author's. Do not edit it unless they ask you to.
+    Arbiter only reads it.
+  - Never create, change or delete anything inside a Neo library (a folder
+    holding library.json and book-... folders). The Arbiter project must be
+    a folder outside it.
+  - Write contract files only, plus arbiter.yaml through 'arbiter init' when
+    there is no project yet. Show the author what you wrote.
+  - Use the author's words and the author's requirements. Propose; do not
+    invent. Five sharp contracts are worth more than twenty vague ones.
+  - These never call a model, and are quick and free: arbiter help,
+    arbiter chapters, arbiter contracts, arbiter show, arbiter init.
+    'arbiter doctor' asks the model server what it has, but sends no text.
+    'arbiter verify' and 'arbiter watch' send chapters to the model: a run
+    can take minutes per chapter with a local model, and costs money with a
+    cloud one (and sends the text to that service). Ask the author before
+    running them.
+  - Commands print results on stdout and progress and messages on stderr.
+    Add --format json for output a program can read; add -q (before the
+    command: 'arbiter -q contracts') to silence progress.
+
+
+STEP 1. FIND THE PROJECT AND ITS CHAPTERS
+
+      arbiter chapters --format json
+
+  This lists, for each chapter, its "order" (number in reading order), "id",
+  "title", "words" (0 for a chapter not written yet) and "warnings". Run
+  Arbiter in the project folder (the one holding arbiter.yaml) or below it,
+  or name the project: 'arbiter --config PATH chapters'.
+
+  "No arbiter.yaml found" (exit status 2) means there is no project here.
+  Ask the author where the manuscript is, then create one in a new folder
+  (never inside a Neo library):
+
+      arbiter init --neo "PATH/TO/NEO Library" --book "Title"
+      arbiter init --folder chapters
+      arbiter init --file manuscript.md          (or .txt, or .docx)
+
+  'init' writes arbiter.yaml, an empty contract file per chapter in
+  contracts/, and a book file with every example commented out. It never
+  overwrites a file. 'arbiter help sources' explains each kind of
+  manuscript.
+
+  The book is not written yet? Contracts can come first. Make a Markdown
+  manuscript of chapter headings only ('# The Ferry', '# Salt Works', ...)
+  and run 'arbiter init --file' on it; or make chapters/01/, chapters/02/,
+  ... each holding only a contracts.md. Chapters with no text are listed,
+  and their contracts are SKIPPED until there is text.
+
+  Read arbiter.yaml for 'contracts.dir' (default: contracts, beside
+  arbiter.yaml); that is where contract files go. 'arbiter contracts' shows
+  the files that exist already and what they hold.
+
+
+STEP 2. ASK THE AUTHOR
+
+  Start from what the author has: an outline, a synopsis, chapter notes,
+  Neo outline cards (already contracts: 'arbiter contracts' lists them as
+  outline.*), or a conversation. For each chapter, ask:
+
+      What must the reader learn here?              -> must_establish
+      What must happen?                             -> must_occur
+      What should the writing achieve here?         -> must_achieve
+      What must not happen or appear?               -> must_not
+      Where do things stand at the end?             -> state_after
+
+  For the whole book (the book file), ask:
+
+      How long: words, chapters, words per chapter?  -> targets
+      Words the author overuses, and how often?      -> targets ("phrase")
+      Acts or parts, and their chapters?             -> groups
+      Events that must happen somewhere in a range,
+        first in one chapter, or in several?         -> placed contracts
+      Facts that never change?                       -> canon
+      Should each chapter's ending hold in the next? -> continuity
+      What must agree, or change, across chapters?   -> across
+
+  Then turn the answers into contracts, show them, and let the author
+  correct them. 'arbiter help writing' has the craft, with a worked example
+  from an author's notes.
+
+
+STEP 3. WRITE THE FILES
+
+  - One file per chapter, in the contracts folder, named for its order and
+    title (contracts/02-salt-works.md, as 'arbiter init' names them). Edit
+    the file 'init' made when there is one.
+  - Markdown checklists are the default and easiest to read. YAML works the
+    same; do not mix both formats for one chapter without reason.
+  - Name the chapter by its id from 'arbiter chapters': 'chapter: salt-works'.
+  - Leave out the categories the author has nothing for. Delete empty
+    headings, or leave them: an empty category is fine.
+  - One book file, contracts/book.md, with 'book: true'.
+
+  A chapter file:
+
+    @include examples/chapter.md
+
+  A book file:
+
+    @include examples/book.md
+
+  'arbiter help contracts' and 'arbiter help book' show the same files in
+  YAML, with every rule.
+
+
+STEP 4. CHECK THE FILES
+
+      arbiter contracts
+      arbiter --verbose contracts            (adds advice notes)
+      arbiter contracts --format json
+
+  Exit status 0 means no errors; 2 means a contract file has errors, and
+  those chapters will not be checked. A file is clean when it gives no
+  errors and no warnings: every warning means something was ignored. In
+  JSON, problems are in chapters[].warnings and in lint, each with
+  "severity" (error, warning or info), "message", "file" and "line";
+  chapters[].contracts lists each contract's "path", "description" and
+  "category"; "book" holds the book file's targets, groups and contracts,
+  with the chapter ids each placement selects.
+
+  The common messages, and what to do:
+
+    Unknown heading 'Must occurs' ignored; did you mean 'must_occur'?
+        A typo in a category heading. Its items were skipped too.
+    Text that is not a list item ignored (each contract is one list item)
+        Start each requirement with '- '.
+    List item outside any contract category heading ignored
+        Put a category heading (## Must occur) above it.
+    Empty contract 'must_occur[2]' ignored
+        Delete the empty bullet, or give it text.
+    Declares no chapter, so its N contracts apply to no chapter (error)
+        Add front matter: '---', 'chapter: <id>', '---' at the top.
+    chapter: 'x' matches no chapter in the manuscript ...; did you mean ...
+        Use an id from 'arbiter chapters'.
+    ... reads like a goal to meet, but must_not lists what must NOT appear
+        Rewrite the must_not as the thing to avoid.
+    'across' compares chapters, so it belongs in a book file ...
+        Move it to the book file, or add (see N) to a chapter contract.
+    Heading '...' is not a placement, so the items under it are ignored
+        Use one of the placements in 'arbiter help book' (Somewhere in ...,
+        In ..., First in ..., In at least N chapters, ...).
+    Unknown target 'pages'; targets are words, chapters, chapter words, ...
+        Use a target Arbiter can count.
+    '...' is not a count; write for example '80,000 to 95,000' ...
+        Write numbers as digits: 'at most 10', not 'no more than ten'.
+    Malformed YAML: ... / Malformed front matter: ... (error)
+        A syntax error. Quote values that contain ': ' (see 'arbiter help
+        contracts', YAML).
+    info: ... very short (2 words); a fuller description helps the model
+        Say more: who does what.
+    info: ... mentions chapter 2, but the model reads only this chapter
+        Add (see 2) to the item, or reword it to stand alone.
+
+
+STEP 5. RUN IT, WITH THE AUTHOR'S AGREEMENT
+
+      arbiter doctor                           is the model ready?
+      arbiter verify 2                         one chapter (number, id, title)
+      arbiter verify                           every chapter, then the book
+      arbiter verify --format json > report.json
+
+  Exit status: 0 nothing failed; 1 some contract failed; 2 a problem with
+  the project or its files; 3 the model could not be used (not running, not
+  installed, or a missing API key). 'arbiter help report' explains the
+  statuses and the JSON.
+
+  When a contract fails, read its note and quotes with the author. If the
+  contract does not say what the author meant, improve the contract. If the
+  chapter does not do what the author meant, that is the author's to fix:
+  never reword a contract just to make it pass.
+
+
+A CHECKLIST FOR EACH CONTRACT
+
+  - One requirement per item. Split items joined by "and" into separate
+    events.
+  - Concrete and observable on the page: people, actions, objects, places.
+  - Checkable from this chapter alone, or marked (see N).
+  - must_not names the thing to avoid ("Exposition dump about the war").
+  - Facts that hold throughout are canon, in the book file.
+  - Between 3 and 60 words.
+  - Not a repeat of another contract for the same chapter.

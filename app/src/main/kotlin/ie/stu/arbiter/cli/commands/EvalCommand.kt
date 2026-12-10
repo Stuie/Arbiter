@@ -42,6 +42,8 @@ import java.nio.file.Path
  */
 class EvalCommand(env: CliEnvironment) : ArbiterCommand("eval", env) {
 
+    override val seeAlso: List<String> = listOf("config", "report")
+
     override val helpText: String =
         "Measure how well a model and prompt reach the expected verdicts on the evaluation corpus.\n\n" +
             "Each case in the corpus is a public-domain chapter with contracts and the verdicts a careful reader " +

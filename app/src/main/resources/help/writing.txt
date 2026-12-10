@@ -1,0 +1,157 @@
+WRITING CONTRACTS THAT CHECK WELL
+
+A good contract is a question a careful reader could answer by pointing at a
+passage. The model reads the chapter, decides, and must quote the passage its
+verdict rests on, and Arbiter checks every quote against your text. So the
+contracts that check best name something a reader can see on the page.
+
+The examples here follow one book: Ilse Varga, a ferry-keeper's daughter,
+finds forged shipping manifests at the salt works where Captain Orrin works.
+'arbiter help contracts' has the file formats.
+
+
+SIX RULES OF THUMB
+
+1. One requirement per item.
+     Weak:    Ilse finds the manifest, confronts Orrin and leaves the island
+     Better:  Ilse finds the forged manifest in the salt store
+              Ilse confronts Orrin about the manifest
+              Ilse leaves the island on the night ferry
+   Each item gets its own verdict. With three requirements in one item, a
+   chapter that does two of them is PARTIAL, and you cannot tell which one
+   is missing.
+
+2. Concrete and observable.
+     Weak:    Ilse and Orrin's relationship develops
+     Better:  Ilse admits to Orrin that she has read the manifest
+   Name people, actions, objects and places. Ask yourself what would be on
+   the page if the chapter did it.
+
+3. Checkable from this chapter alone.
+     Weak:    Ilse reacts to what happened in chapter 2
+     Better:  Ilse refuses to speak to Orrin after the salt works (see 2)
+   The model reads one chapter at a time. When a requirement depends on
+   another chapter, add (see N) so that Arbiter reads that chapter first.
+
+4. Say what, not how much.
+     Weak:    Lots of tension
+     Better:  Ilse hides the manifest when Orrin walks in, and he almost
+              sees it
+   Judgements of degree ("enough", "lots", "strong") vary from one reading
+   to the next. Describe the moment that would create the effect.
+
+5. must_not names the mistake, not the fix.
+     Weak:    Keep the pace up
+     Better:  A page or more of backstory that stops the scene
+              No flashbacks
+   A must_not passes when the thing it names is absent. Written as a goal,
+   it would be checked the wrong way round (Arbiter warns about this).
+
+6. Between 3 and 60 words.
+   A one-word contract ("Tension") leaves the model guessing, and a very
+   long one usually holds several requirements.
+
+
+CATEGORY BY CATEGORY
+
+  must_establish: what the reader must come away knowing.
+      - Ilse is the ferry-keeper's daughter
+      - trait: Ilse is proud, and slow to ask anyone for help
+      - The salt works is the only employer left on the north shore
+    Facts the prose states or shows check best. "Ilse is lonely" is harder
+    to check than "Ilse eats alone every night on the ferry".
+
+  must_occur: the beats of the chapter.
+      - Ilse finds the shipping manifest hidden in the salt store
+      - Orrin catches her with the manifest and lets her go
+    Write each beat so that one scene or passage could show it.
+
+  must_achieve: goals for the writing. These are the hardest for a model,
+  so make them as specific as you can.
+      - hook: the first paragraph ends on a question the reader wants answered
+      - pov: we stay with Ilse, and never learn what Orrin is thinking
+      - Ilse's dread grows: each scene ends with her more trapped than before
+    Too vague to check: "Good pacing", "Show, don't tell", "Vivid prose".
+
+  must_not: what would be a mistake in this chapter.
+      - Exposition dump about the history of the salt trade
+      - Ilse learns who forged the manifest
+      - A character uses a mobile phone
+    The second is a reveal that belongs to a later chapter. Name it as an
+    event; the chapter passes while it does not happen.
+
+  state_after: where things stand at the end.
+      ### Ilse
+      - location: on the ferry, crossing back to the south shore
+      - knowledge: the manifest lists more salt than the works can produce
+      - mood: frightened, and hiding it
+    With continuity on in the book file, each of these becomes a fact the
+    next chapter must not contradict.
+
+  canon (in the book file): plain facts that never change.
+      - Ilse's eyes are grey
+      - The ferry crosses only at high tide
+    Keep the list to facts that matter: each one is asked about in every
+    chapter it applies to.
+
+
+CHAPTER OR BOOK?
+
+  - It belongs to one chapter: a chapter contract.
+  - It must happen somewhere, and you have not decided where: a book
+    contract with a placement ("### Somewhere in act 2").
+  - It must happen in one place and not before (a reveal): a book contract,
+    "### First in "The Reckoning"".
+  - It is true throughout: canon in the book file.
+  - It is about how chapters agree or change (a limp, an arc, a promise kept
+    later): an across item in the book file.
+  - It is a count (length, a word you overuse): a target in the book file.
+
+
+FROM PLAN TO CONTRACTS: AN EXAMPLE
+
+  An author's notes for chapter 9, "Low Water":
+
+      Ilse's first day at the harbour office. She should come across as
+      capable but out of her depth - nobody explains anything. She finds a
+      second forged manifest in the outgoing post and pockets it. Orrin sees
+      her do it and covers for her with the clerk, which he'd never admit.
+      No backstory about Ilse's mother yet - save it for ch 12. End: Ilse
+      back home, the manifest hidden in the stove, knows it's forged too.
+
+  The contracts, contracts/09-low-water.md:
+
+    @include examples/from-notes.md
+
+  - "Capable but out of her depth" became two things a reader can see: no
+    one explains the work, and she works it out anyway.
+  - "Which he'd never admit" became a point-of-view goal the prose can
+    meet.
+  - "Save it for ch 12" became a must_not with no chapter number: this
+    chapter cannot see chapter 12, and does not need to.
+  - The ending became state_after, so with continuity on, chapter 10 is
+    checked against it.
+  - Nothing was added that the notes did not say.
+
+
+READING THE RESULTS, AND IMPROVING THE CONTRACTS
+
+  NOT FOUND, though the passage is there
+      Run 'arbiter show N' to see the text the model reads: Neo
+      placeholders and text removed by ingest rules are not in it. Then make
+      the contract more concrete, closer to the words of the passage.
+  PARTIAL
+      Often a contract with two requirements, one met. Split it.
+  VIOLATED on a must_not you think is fine
+      Read the quotes: they show what the model took for the problem. Narrow
+      the wording ("A page or more of backstory", not "Backstory").
+  A quote marked (not found in the text)
+      The model paraphrased or invented it. Treat that verdict with
+      suspicion.
+  Verdicts that change from run to run
+      The contract is borderline or vague: sharpen it. Arbiter already reads
+      every possible problem a second time, and a third when they disagree.
+
+  Change the contract when it does not say what you meant. Change the
+  chapter when it does not do what you meant. Arbiter flags and shows its
+  evidence; you decide.

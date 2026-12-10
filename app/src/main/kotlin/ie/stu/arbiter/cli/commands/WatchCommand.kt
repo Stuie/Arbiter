@@ -31,6 +31,8 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 class WatchCommand(env: CliEnvironment) : ArbiterCommand("watch", env) {
 
+    override val seeAlso: List<String> = listOf("report", "contracts")
+
     override val helpText: String =
         "Check chapters, then re-check them whenever their text or contracts change.\n\n" +
             "The first run prints full reports. After that, each save prints only what changed: the contracts whose " +

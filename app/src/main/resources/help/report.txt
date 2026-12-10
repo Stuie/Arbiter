@@ -1,0 +1,116 @@
+THE REPORT: VERDICTS, EVIDENCE, EXIT STATUS AND JSON
+
+
+RUNNING A CHECK
+
+    arbiter verify                     every chapter, then the Book section
+    arbiter verify 3                   by number
+    arbiter verify salt-works 7        by id; several at once
+    arbiter verify "Salt Works"        by title (ignoring case)
+    arbiter watch                      check, then again on every save
+
+  Each chapter gets a heading with its number, title and tally, then one
+  line per contract, problems first. Under each problem come the model's
+  note and the quotes it gave; passing contracts get one line each.
+  'arbiter --verbose verify' adds the evidence for passing contracts, each
+  contract's path and file, and which results came from the cache.
+
+
+STATUSES
+
+  PASS       The chapter does it. For must_not and canon: the problem is
+             absent.
+  PARTIAL    Partly, or only implied. For must_not: borderline.
+  NOT FOUND  Nothing in the chapter does it.
+  VIOLATED   The chapter goes against it. For must_not: the problem is
+             there. For canon: the chapter contradicts the fact.
+  ERROR      The model's answer could not be used. Run again.
+  SKIPPED    The chapter has no text yet, so it was not checked. Never a
+             failure, except with --final.
+
+  PARTIAL, NOT FOUND and VIOLATED count as "failed" in the tallies. In JSON
+  the statuses are SATISFIED, PARTIAL, NOT_FOUND, VIOLATED, ERROR and
+  SKIPPED.
+
+
+CONFIDENCE AND EVIDENCE
+
+  Every verdict has a confidence (high, medium or low), shown when it is not
+  high. The model must quote the chapter to support its verdict, and Arbiter
+  looks for each quote in the text, allowing for curly quotes, dashes, line
+  breaks and small slips.
+
+  - A quote followed by (not found in the text) could not be found: the
+    model may have paraphrased or invented it. Treat that verdict with
+    suspicion.
+  - A verdict with no quote that can be found has its confidence lowered to
+    low.
+  - A VIOLATED verdict (other than must_not) needs a quote that goes against
+    the contract. Without one it is reported as NOT FOUND, with low
+    confidence.
+  - Each PARTIAL or VIOLATED verdict is read a second time; when the two
+    readings disagree, a third decides, and the note says so: "read three
+    times (violated, satisfied, satisfied)".
+
+
+THE CACHE
+
+  Results are kept in .arbiter/cache/ and reused, marked (cached), while the
+  chapter's text, the contract, the model and Arbiter's prompt are
+  unchanged. A satisfied must_establish or must_occur is also kept after the
+  text changes, as long as its quotes are still in the chapter.
+  --no-cache asks the model about everything again, for one run.
+
+
+EXIT STATUS
+
+  0   No result reached the --fail-on threshold.
+  1   At least one did, in a chapter or the Book section: the prose needs
+      work (or the contract does).
+  2   A problem with the command line, arbiter.yaml, the manuscript or the
+      contract files.
+  3   The model could not be used: the backend is unreachable, the model is
+      not installed, or the API key is missing or rejected.
+
+  --fail-on problems (the default) counts anything not satisfied; violated
+  counts only VIOLATED and ERROR; never ignores results. Set the project's
+  default with verify.fail_on. With --final, contracts skipped because their
+  chapter has no text count as NOT FOUND. When the model becomes unavailable
+  part-way, the chapters already checked are still printed, and the status
+  is 3.
+
+
+OUTPUT OPTIONS
+
+  -f json, --format json   the report as one JSON document on stdout
+  -p, --problems-only      hide passing contracts
+  -t, --timings            how long each result took, model calls, tokens
+  -q, --quiet              (before the command) no progress or warnings
+  -v, --verbose            (before the command) more detail
+  --color auto|always|never  (before the command) colours; NO_COLOR works too
+
+  Reports go to stdout and everything else to stderr, so
+  'arbiter verify --format json > report.json' saves a clean document.
+
+
+JSON
+
+  'arbiter verify --format json' prints one document with:
+    schemaVersion, project, failOn, exitCode
+    summary       counts by status
+    stats         cache hits and misses, model calls, tokens, time
+    reports       one per chapter: "chapter" (id, title, order), "complete",
+                  "summary", "warnings" and "results". Each result has
+                  "contract" (with "path", "description" and "category"),
+                  "status", "confidence", "evidence" (each quote with
+                  "verified" and, when found, its "span" in the chapter
+                  text), "note", "readings" and "fromCache"
+    failures      chapters that could not be checked, and why
+    lint          problems in the contract files
+    book          null without a book file or --final; otherwise its own
+                  summary, progress (words, chapters, targets) and results,
+                  each with the chapters ("parts") behind it
+
+  'arbiter chapters', 'arbiter contracts' and 'arbiter doctor' take
+  --format json too. 'arbiter watch --format json' prints one line of JSON
+  per run.
