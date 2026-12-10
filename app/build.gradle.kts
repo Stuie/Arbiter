@@ -30,6 +30,19 @@ application {
     mainClass = "ie.stu.arbiter.cli.AppKt"
 }
 
+tasks.test {
+    // Files outside this module that tests read. Declared so that an edit to one reruns the tests, rather than
+    // reusing results from the build cache (which CI restores, decision 0107).
+    // DocsExamplesTest parses every example in the README and the user guide (decision 0860).
+    inputs.files(rootProject.layout.projectDirectory.files("README.md", "docs/USER_GUIDE.md"))
+        .withPropertyName("documentedExamples")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // CLI tests run commands on the eval cases (CliTestSupport.corpus).
+    inputs.dir(rootProject.layout.projectDirectory.dir("eval/corpus"))
+        .withPropertyName("evalCorpus")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 // Fat JAR configuration
 tasks.shadowJar {
     archiveBaseName.set("arbiter")
