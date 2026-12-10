@@ -116,6 +116,8 @@ docs/                              USER_GUIDE.md, INTEGRATING.md, decisions/, pl
 java -jar app/build/libs/arbiter.jar --help
 ```
 
+GitHub Actions runs `./gradlew build` on Linux and Windows for every push (`.github/workflows/build.yml`, decision 0107). Pushes that touch only `docs/decisions/`, `docs/plan/`, `docs/eval/` or `.idea/` are not built. Actions minutes are limited, so push only when asked, and check a build locally first.
+
 Bundles are archives in `app/build/bundles/` (`arbiter-<version>-<platform>.tar.gz`, `.zip` for Windows). Their first build downloads checked Temurin jmods, about 80 MB per platform, into `~/.gradle/caches/arbiter-bundles/`; `./gradlew build` builds no bundle and downloads nothing.
 
 The fat jar is **`app/build/libs/arbiter.jar`** (`./gradlew :app:shadowJar`). Try it on an eval case:
