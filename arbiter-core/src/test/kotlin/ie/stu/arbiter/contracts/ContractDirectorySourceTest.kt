@@ -118,7 +118,13 @@ class ContractDirectorySourceTest {
             assertTrue(set.warnings.any { it.file == "contracts/orphan.yaml" && "declares no chapter" in it.message.lowercase() })
         }
         assertEquals(1, source.contractsFor(one).contracts.size)
-        assertEquals(Severity.ERROR, source.lint(refs).single().severity)
+        val error = source.lint(refs).single()
+        assertEquals(Severity.ERROR, error.severity)
+        assertTrue("its 1 contract applies to no chapter" in error.message, error.message)
+
+        file("orphan.yaml", "must_occur:\n  - \"x happens here\"\n  - \"z happens later\"\n")
+        val plural = source().lint(refs).single().message
+        assertTrue("its 2 contracts apply to no chapter" in plural, plural)
     }
 
     @Test

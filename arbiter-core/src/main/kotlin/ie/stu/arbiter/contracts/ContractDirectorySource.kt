@@ -274,7 +274,8 @@ class ContractDirectorySource(
             val count = content.contracts.size
             listOf(
                 ContractWarning(
-                    "Declares no chapter, so its $count contract${if (count == 1) "" else "s"} apply to no chapter; " +
+                    "Declares no chapter, so its $count " +
+                        (if (count == 1) "contract applies" else "contracts apply") + " to no chapter; " +
                         "add 'chapter: <chapter id, order number or title>'",
                     Severity.ERROR, display,
                 )
