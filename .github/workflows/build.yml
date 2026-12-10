@@ -46,9 +46,11 @@ jobs:
           cache-provider: basic
           cache-read-only: ${{ github.ref_name != 'main' && github.ref_name != 'v2' }}
 
-      # --continue runs both modules' tests even when one fails.
+      # --continue runs both modules' tests even when one fails. --no-daemon lets Gradle
+      # exit when the build ends: on Windows a daemon left running keeps its lock files
+      # locked, and the cache then fails to save ~/.gradle.
       - name: Build and test
-        run: ./gradlew build --continue
+        run: ./gradlew build --continue --no-daemon
 
       - name: Keep the test reports
         if: failure()
