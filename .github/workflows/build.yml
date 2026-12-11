@@ -3,20 +3,16 @@
 name: Build
 
 on:
+  # Every push, with no path filter: main accepts only commits on which both jobs passed,
+  # so a push that started no run would leave its commit unmergeable. Tests whose inputs
+  # are unchanged come from the build cache, so a docs-only push costs little.
   push:
-    # Agent instructions, decision records, plans and eval write-ups are not read by any test.
-    paths-ignore:
-      - 'CLAUDE.md'
-      - 'docs/decisions/**'
-      - 'docs/plan/**'
-      - 'docs/eval/**'
-      - '.idea/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A newer push to the same branch cancels the run still going, to save minutes.
+# A newer push to the same branch cancels the run still going.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true

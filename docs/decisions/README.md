@@ -69,7 +69,7 @@ What this makes easier or harder; what to revisit.
 | [0104](0104-error-semantics.md) | Error semantics across sources, contracts, LLM and verifier | FND | Proposed |
 | [0105](0105-project-config-parsing.md) | arbiter.yaml parsing and validation rules | FND | Proposed |
 | [0106](0106-bundles-with-their-own-runtime.md) | Bundles: Arbiter with its own Java runtime, one archive per platform | FND | Proposed |
-| [0107](0107-build-on-every-push.md) | Every push is built and tested on Linux and Windows | FND | Proposed |
+| [0107](0107-build-on-every-push.md) | Every push is built and tested on Linux and Windows, and main takes only passing commits | FND | Proposed |
 | [0200](0200-neo-library-reading.md) | Reading Neo libraries: format as confirmed in Neo's source, screenplays refused | ING | Proposed |
 | [0201](0201-ingest-pipeline-and-rendering.md) | Ingest pipeline: blocks, rule semantics, note anchors and rendering | ING | Proposed |
 | [0202](0202-ingest-presets.md) | Ingest presets | ING | Proposed |

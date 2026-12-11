@@ -116,7 +116,7 @@ docs/                              USER_GUIDE.md, INTEGRATING.md, decisions/, pl
 java -jar app/build/libs/arbiter.jar --help
 ```
 
-GitHub Actions runs `./gradlew build` on Linux and Windows for every push (`.github/workflows/build.yml`, decision 0107). Pushes that touch only `CLAUDE.md`, `docs/decisions/`, `docs/plan/`, `docs/eval/` or `.idea/` are not built. Actions minutes are limited, so push only when asked, and check a build locally first. CI restores Gradle's build cache, so a test that reads a file outside its module must declare it as an input of its `test` task (see `app/build.gradle.kts`), or an edit to that file alone won't rerun it.
+GitHub Actions runs `./gradlew build` on Linux and Windows for every push (`.github/workflows/build.yml`, decision 0107). `main` is protected: it takes only commits on which both jobs passed, so it changes through a pull request or a fast-forward, never a local merge commit. Push only when asked, and check a build locally first. CI restores Gradle's build cache, so a test that reads a file outside its module must declare it as an input of its `test` task (see `app/build.gradle.kts`), or an edit to that file alone won't rerun it.
 
 Bundles are archives in `app/build/bundles/` (`arbiter-<version>-<platform>.tar.gz`, `.zip` for Windows). Their first build downloads checked Temurin jmods, about 80 MB per platform, into `~/.gradle/caches/arbiter-bundles/`; `./gradlew build` builds no bundle and downloads nothing.
 

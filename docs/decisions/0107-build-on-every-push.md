@@ -1,11 +1,13 @@
-# 0107. Every push is built and tested on Linux and Windows
+# 0107. Every push is built and tested on Linux and Windows, and main takes only passing commits
 
 - Status: Proposed
 - Date: 2026-12-10
 - Workstream: FND
 
 ## Context
-Nothing ran the tests when a branch was pushed to GitHub, and they had only ever run on the owner's Windows machine. Arbiter has to work on Windows, macOS and Linux (decision 0106). GitHub Actions minutes on a private repository are limited, so the workflow has to be cheap.
+Nothing ran the tests when a branch was pushed to GitHub, and they had only ever run on the owner's Windows machine. Arbiter has to work on Windows, macOS and Linux (decision 0106). The owner wants nothing merged into `main` unless the tests pass.
+
+GitHub offers no branch protection or rulesets for a private repository on a free personal account. The owner chose to make the repository public on 2026-12-10, which also makes Actions minutes on GitHub's standard runners free. The history was checked first: no keys or secrets, no real Neo data, and no personal paths.
 
 ## Decision
 `.github/workflows/build.yml` runs `./gradlew build --continue --no-daemon` on `ubuntu-latest` and `windows-latest` on every push, and on demand (`workflow_dispatch`).
@@ -14,23 +16,33 @@ Nothing ran the tests when a branch was pushed to GitHub, and they had only ever
   - A cache's key is a hash of the build files (`*.gradle*`, the wrapper properties), with no fallback to an older entry. So a push that changes a build file starts cold.
   - The cache holds Gradle's build cache too, so a test task whose inputs have not changed is not rerun. Files a test reads from outside its module must be declared as inputs of its `test` task: `eval/corpus` for both modules, and the README and user guide for `app`.
   - The build runs without the Gradle daemon. On the first run, the daemon that stayed alive on Windows still held Gradle's lock files, so tar could not read them and the cache was not saved. Linux's locks don't block reading, so its cache saved (about 620 MB).
-- **Saving minutes:**
-  - a newer push to a branch cancels that branch's run still in progress;
-  - pushes that change only `CLAUDE.md`, `docs/decisions/`, `docs/plan/`, `docs/eval/` or `.idea/` are not built, because no test reads them;
-  - each job stops after 30 minutes.
+- **No path filter.** Every push is built, even one that changes only docs. A push that started no run would leave its commit without checks, and `main` would refuse it. Unchanged tests come from the cache, so such a run is short.
+- **A newer push** to a branch cancels that branch's run still in progress. Each job stops after 30 minutes.
 - **One push, both results:** `fail-fast: false` and `--continue` let both systems and both modules finish. When something fails, the test reports are kept as an artifact for 7 days.
 - **No secrets:** the tests never call a model.
 - `gradlew` is now stored as executable, which the Linux runner needs.
 
+**`main` is protected** (classic branch protection):
+- the checks `Build and test (ubuntu-latest)` and `Build and test (windows-latest)`, from GitHub Actions, must have passed on the commit;
+- a pull request's branch must be up to date with `main`, so the commit tested is the one merged;
+- the rule applies to admins too;
+- `main` cannot be force-pushed or deleted.
+
+`main` changes through a pull request, or by fast-forwarding it to a commit that already passed. A merge commit made locally is refused, because no run has checked it.
+
 ## Alternatives considered
-- **macOS in the matrix:** a macOS minute costs ten Linux minutes on a private repository. It can be added when the macOS bundles need testing (decision 0106).
-- **Also running on `pull_request`:** every pull request here comes from a branch in this repository, so its pushes are already built. Running on both would double the minutes.
+- **GitHub Pro** ($4 a month) for protection on a private repository. The owner preferred to make the repository public.
+- **A local pre-push hook** that refuses a push to `main` without passing checks. It protects only one clone, and `--no-verify` skips it.
+- **A path filter** for docs-only pushes, as in this workflow's first version. With required checks it blocks merges, unless a separate job reports for skipped runs, which costs minutes on every push.
+- **macOS in the matrix:** it can be added when the macOS bundles need testing (decision 0106).
+- **Also running on `pull_request`:** pull requests come from branches in this repository, whose pushes are already built. Running on both would double the runs.
 - **The `enhanced` cache provider** (the action's default): it is a commercial caching service with its own terms. The basic cache is enough for one Gradle build.
-- **Linux only:** half the cost, but Windows is where the path, line-ending and console problems show up (CLAUDE.md).
+- **Linux only:** half the time, but Windows is where the path, line-ending and console problems show up (CLAUDE.md).
 
 ## Consequences
-- A Windows minute counts as two on a private repository, so each push costs roughly the Linux run plus twice the Windows run. Measured on 2026-12-10 (each job is rounded up to a whole minute):
-  - with no cache, 3m 56s to 4m 16s on Linux and 5m 28s to 7m 51s on Windows, 16 to 21 billed minutes;
-  - with the cache and nothing changed for the tests, 45 s on Linux.
-- The checks are not required by any branch protection. That is left to the owner.
+- Measured on 2026-12-10:
+  - with no cache, 3m 56s to 4m 16s on Linux and 5m 28s to 7m 51s on Windows;
+  - with the cache and no test inputs changed, 36 s on Linux and 66 s on Windows.
+- A pull request from a fork gets no checks, because the workflow does not run on `pull_request`, so it cannot be merged as it is. Add that trigger if outside contributions start.
+- The repository has no licence yet, so its code is "all rights reserved" until the owner picks one.
 - Building the bundles, and a CI setup across macOS as well, stay with decision 0106's next steps.
